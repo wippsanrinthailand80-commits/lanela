@@ -24,10 +24,15 @@ ATTR = {
     "label": 0x01010001,
     "name": 0x01010003,
     "hasCode": 0x0101000c,
-    "allowBackup": 0x0101000e,
-    "exported": 0x0101001e,
+    "allowBackup": 0x01010280,
+    "exported": 0x01010010,
+    "minSdkVersion": 0x0101020c,
+    "versionCode": 0x0101021b,
+    "versionName": 0x0101021c,
+    "targetSdkVersion": 0x01010270,
 }
 
+TYPE_INT_DEC = 0x10
 TYPE_STRING = 0x03
 TYPE_INT_BOOLEAN = 0x12
 
@@ -88,8 +93,10 @@ def element_start(cname, ns, attrs, line):
         body += struct.pack("<III", ans, aname, value if vtype == TYPE_STRING else 0xFFFFFFFF)
         if vtype == TYPE_STRING:
             body += struct.pack("<HBBI", 8, 0, TYPE_STRING, value)
+        elif vtype == TYPE_INT_BOOLEAN:
+            body += struct.pack("<HBBI", 8, 0, TYPE_INT_BOOLEAN, 1 if value else 0)
         else:
-            body += struct.pack("<HBBI", 8, 0, vtype, 1 if value else 0)
+            body += struct.pack("<HBBI", 8, 0, vtype, value)
     return chunk(RES_XML_START_ELEMENT_TYPE, 16, body)
 
 
@@ -101,10 +108,11 @@ def build_manifest():
     sp = StringPool()
     # Reserve indices in a stable order (insertion order matters for resource map).
     names = [
-        "manifest", "application", "activity", "intent-filter", "action", "category",
+        "manifest", "application", "activity", "intent-filter", "action", "category", "uses-sdk",
         "package", "android", ANDROID_NS, "com.lanela.demo",
         "allowBackup", "label", "hasCode", "name", "exported",
-        "lanela", ".MainActivity", "android.intent.action.MAIN",
+        "minSdkVersion", "targetSdkVersion", "versionCode", "versionName",
+        "lanela", ".MainActivity", "0.1", "android.intent.action.MAIN",
         "android.intent.category.LAUNCHER",
     ]
     idx = {n: sp.add(n) for n in names}
@@ -122,24 +130,30 @@ def build_manifest():
         return (A, idx[name], TYPE_STRING, idx[value])
     def abool(name, val):
         return (A, idx[name], TYPE_INT_BOOLEAN, val)
+    def aint(name, val):
+        return (A, idx[name], TYPE_INT_DEC, val)
 
     parts = []
     parts.append(element_start(idx["manifest"], 0xFFFFFFFF,
-                               [(0xFFFFFFFF, idx["package"], TYPE_STRING, idx["com.lanela.demo"])], 2))
+                               [(0xFFFFFFFF, idx["package"], TYPE_STRING, idx["com.lanela.demo"]),
+                                aint("versionCode", 1), astr("versionName", "0.1")], 2))
+    parts.append(element_start(idx["uses-sdk"], 0xFFFFFFFF,
+                               [aint("minSdkVersion", 24), aint("targetSdkVersion", 34)], 3))
+    parts.append(element_end(idx["uses-sdk"], 0xFFFFFFFF, 3))
     parts.append(element_start(idx["application"], 0xFFFFFFFF,
-                               [abool("allowBackup", 1), astr("label", "lanela"), abool("hasCode", 1)], 3))
+                               [abool("allowBackup", 1), astr("label", "lanela"), abool("hasCode", 1)], 4))
     parts.append(element_start(idx["activity"], 0xFFFFFFFF,
-                               [astr("name", ".MainActivity"), abool("exported", 1)], 4))
-    parts.append(element_start(idx["intent-filter"], 0xFFFFFFFF, [], 5))
-    parts.append(element_start(idx["action"], 0xFFFFFFFF, [astr("name", "android.intent.action.MAIN")], 6))
-    parts.append(element_end(idx["action"], 0xFFFFFFFF, 6))
-    parts.append(element_start(idx["category"], 0xFFFFFFFF, [astr("name", "android.intent.category.LAUNCHER")], 7))
-    parts.append(element_end(idx["category"], 0xFFFFFFFF, 7))
-    parts.append(element_end(idx["intent-filter"], 0xFFFFFFFF, 5))
-    parts.append(element_end(idx["activity"], 0xFFFFFFFF, 4))
-    parts.append(element_end(idx["application"], 0xFFFFFFFF, 3))
-    parts.append(element_end(idx["manifest"], 0xFFFFFFFF, 8))
-    parts.append(namespace_chunk(idx["android"], idx[ANDROID_NS], 8, False))
+                               [astr("name", ".MainActivity"), abool("exported", 1)], 5))
+    parts.append(element_start(idx["intent-filter"], 0xFFFFFFFF, [], 6))
+    parts.append(element_start(idx["action"], 0xFFFFFFFF, [astr("name", "android.intent.action.MAIN")], 7))
+    parts.append(element_end(idx["action"], 0xFFFFFFFF, 7))
+    parts.append(element_start(idx["category"], 0xFFFFFFFF, [astr("name", "android.intent.category.LAUNCHER")], 8))
+    parts.append(element_end(idx["category"], 0xFFFFFFFF, 8))
+    parts.append(element_end(idx["intent-filter"], 0xFFFFFFFF, 6))
+    parts.append(element_end(idx["activity"], 0xFFFFFFFF, 5))
+    parts.append(element_end(idx["application"], 0xFFFFFFFF, 4))
+    parts.append(element_end(idx["manifest"], 0xFFFFFFFF, 9))
+    parts.append(namespace_chunk(idx["android"], idx[ANDROID_NS], 9, False))
 
     body = sp.build() + resource_map_chunk + ns_start + b"".join(parts)
     return struct.pack("<HHI", RES_XML_TYPE, 8, 8 + len(body)) + body

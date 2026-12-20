@@ -39,15 +39,32 @@ python3 scripts/tools/build_axml.py "$WORK/AndroidManifest.xml"
 # 5. Assemble unsigned APK with Python zipfile.
 echo "[apk] assembling APK"
 python3 - "$WORK" "$TRIPLE" "$ABI" <<'PY'
-import sys, os, zipfile
+import sys, os, zipfile, struct
 work, triple, abi = sys.argv[1], sys.argv[2], sys.argv[3]
 out = "build/lanela-demo-unsigned.apk"
-with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
-    z.write(f"{work}/AndroidManifest.xml", "AndroidManifest.xml")
-    z.write(f"{work}/dex/classes.dex", "classes.dex")
-    z.write(f"target/{triple}/release/liblanela_capi.so", f"lib/{abi}/liblanela_capi.so")
+
+def add_aligned(z, path, name, align=4):
+    data = open(path, "rb").read()
+    info = zipfile.ZipInfo(name)
+    info.compress_type = zipfile.ZIP_STORED  # native libs must be uncompressed
+    info.external_attr = 0o644 << 16
+    # Pad the extra field so the file data starts at a 4-byte boundary.
+    pos = z.fp.tell()  # actual local-header offset
+    base = pos + 30 + len(name.encode("utf-8"))
+    r = base % align
+    if r:
+        extra_len = align - r
+        if extra_len < 4:
+            extra_len += align  # keep a valid 4-byte extra header
+        info.extra = struct.pack("<HH", 0xD935, extra_len - 4) + b"\x00" * (extra_len - 4)
+    z.writestr(info, data)
+
+with zipfile.ZipFile(out, "w") as z:
+    z.write(f"{work}/AndroidManifest.xml", "AndroidManifest.xml", compress_type=zipfile.ZIP_DEFLATED)
+    z.write(f"{work}/dex/classes.dex", "classes.dex", compress_type=zipfile.ZIP_DEFLATED)
+    add_aligned(z, f"target/{triple}/release/liblanela_capi.so", f"lib/{abi}/liblanela_capi.so")
     for so in os.listdir(f"{work}/jniLibs/{abi}"):
-        z.write(f"{work}/jniLibs/{abi}/{so}", f"lib/{abi}/{so}")
+        add_aligned(z, f"{work}/jniLibs/{abi}/{so}", f"lib/{abi}/{so}")
 print("[apk] unsigned:", out)
 PY
 
