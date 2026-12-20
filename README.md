@@ -20,6 +20,19 @@ headless environments with no GPU or display server.
 | `lanela-app` | Runner, headless window + PNG export + ASCII preview |
 | `lanela-capi` | C ABI (`extern "C"`) + `include/lanela.h` for C++ |
 
+## Downloads
+
+Prebuilt binaries are on the [v0.1.0 release](https://github.com/wippsanrinthailand80-commits/lanela/releases/tag/v0.1.0):
+
+| File | Platform |
+|---|---|
+| `lanela-demo.apk` | Android (arm64-v8a, signed) |
+| `lanela_0.1.0_arm64.deb` | Linux arm64 |
+| `lanela-2d-demo.exe` / `lanela-3d-demo.exe` | Windows x86_64 |
+| `lanela_capi.dll` | Windows x86_64 (C ABI) |
+
+macOS/iOS builds are produced by `.github/workflows/build-apple.yml` on a macOS runner.
+
 ## Quick start
 
 ```bash
