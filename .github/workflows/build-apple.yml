@@ -1,0 +1,32 @@
+name: Build Apple targets (macOS + iOS)
+
+# Apple binaries must be built on macOS. This workflow runs on GitHub's
+# macos-latest runner, which includes Xcode and the Apple SDK.
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+jobs:
+  apple:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust targets
+        run: |
+          rustup target add aarch64-apple-darwin
+          rustup target add x86_64-apple-darwin
+          rustup target add aarch64-apple-ios
+
+      - name: Build macOS (arm64 + x86_64) and iOS libraries
+        run: ./scripts/build-apple.sh
+
+      - name: Ad-hoc sign the macOS app bundle
+        run: codesign --force --deep --sign - dist/apple/lanela-2d-demo.app
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: lanela-apple
+          path: dist/apple/

@@ -1,0 +1,241 @@
+//! Widget drawing helpers and primitive shapes used by `UiCanvas`.
+
+use crate::canvas::WidgetNode;
+use crate::style::{StateColors, Theme, WidgetState};
+use lanela_math::{Color, Rect, Vec2};
+use lanela_render::framebuffer::Framebuffer;
+use lanela_render::raster;
+
+/// Result of a widget hit-test.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WidgetInteraction {
+    None,
+    Hovered,
+    Pressed,
+}
+
+/// Renders all registered widgets into the framebuffer.
+pub fn draw_all(fb: &mut Framebuffer, canvas: &crate::canvas::UiCanvas) {
+    for w in canvas.widgets() {
+        draw_widget(fb, w, canvas.theme());
+    }
+}
+
+fn draw_widget(fb: &mut Framebuffer, w: &WidgetNode, theme: &Theme) {
+    let colors = theme.colors_for(w.state);
+    match w.kind {
+        crate::canvas::WidgetKind::Panel => {
+            draw_panel(fb, w.rect, colors);
+        }
+        crate::canvas::WidgetKind::Label => {
+            draw_label(fb, w.rect, &w.label, colors);
+        }
+        crate::canvas::WidgetKind::Button => {
+            draw_button(fb, w.rect, &w.label, colors);
+        }
+        crate::canvas::WidgetKind::Checkbox => {
+            draw_checkbox(fb, w.rect, &w.label, colors);
+        }
+        crate::canvas::WidgetKind::Slider => {
+            draw_slider(fb, w.rect, &w.label, colors);
+        }
+        crate::canvas::WidgetKind::TextInput => {
+            draw_text_input(fb, w.rect, &w.label, colors, w.state);
+        }
+    }
+}
+
+fn draw_panel(fb: &mut Framebuffer, rect: Rect, colors: StateColors) {
+    fill_rect_rounded(fb, rect, colors.background);
+    stroke_rect_rounded(fb, rect, colors.border, theme_border_width());
+}
+
+fn draw_label(fb: &mut Framebuffer, rect: Rect, text: &str, colors: StateColors) {
+    // Software renderer has no font yet: draw a small underline bar + ASCII preview.
+    let y = (rect.min.y + rect.height() * 0.5).round() as u32;
+    let x = rect.min.x as u32;
+    for (i, ch) in text.chars().enumerate() {
+        if ch.is_whitespace() { continue; }
+        let px = x + i as u32 * 8;
+        draw_ascii_char(fb, px, y, ch, colors.text);
+    }
+}
+
+fn draw_button(fb: &mut Framebuffer, rect: Rect, label: &str, colors: StateColors) {
+    fill_rect_rounded(fb, rect, colors.background);
+    stroke_rect_rounded(fb, rect, colors.border, theme_border_width());
+    draw_label(fb, rect, label, colors);
+}
+
+fn draw_checkbox(fb: &mut Framebuffer, rect: Rect, label: &str, colors: StateColors) {
+    let box_size = rect.height().min(20.0);
+    let box_rect = Rect::from_pos_size(rect.min, Vec2::splat(box_size));
+    fill_rect_rounded(fb, box_rect, colors.background);
+    stroke_rect_rounded(fb, box_rect, colors.border, theme_border_width());
+    if label.contains('x') {
+        let inner = box_rect.grow(-box_size * 0.25);
+        raster::fill_rect(fb, inner.min.x as u32, inner.min.y as u32, inner.width() as u32, inner.height() as u32, colors.text);
+    }
+    let text_rect = Rect::from_pos_size(Vec2::new(rect.min.x + box_size + 8.0, rect.min.y), Vec2::new(rect.width() - box_size - 8.0, rect.height()));
+    draw_label(fb, text_rect, label, colors);
+}
+
+fn draw_slider(fb: &mut Framebuffer, rect: Rect, label: &str, colors: StateColors) {
+    let track_h = 6.0;
+    let track_y = rect.min.y + rect.height() * 0.5 - track_h * 0.5;
+    let track = Rect::from_pos_size(Vec2::new(rect.min.x, track_y), Vec2::new(rect.width(), track_h));
+    raster::fill_rect(fb, track.min.x as u32, track.min.y as u32, track.width() as u32, track.height() as u32, colors.border.scale_rgb(0.6));
+    // Parse value from label like "0.42"
+    let value: f32 = label.parse().unwrap_or(0.0_f32).clamp(0.0_f32, 1.0_f32);
+    let fill_w = rect.width() * value;
+    let fill = Rect::from_pos_size(Vec2::new(rect.min.x, track_y), Vec2::new(fill_w, track_h));
+    raster::fill_rect(fb, fill.min.x as u32, fill.min.y as u32, fill.width() as u32, fill.height() as u32, colors.text);
+    draw_label(fb, rect, label, colors);
+}
+
+fn draw_text_input(fb: &mut Framebuffer, rect: Rect, text: &str, colors: StateColors, state: WidgetState) {
+    fill_rect_rounded(fb, rect, colors.background);
+    stroke_rect_rounded(fb, rect, if state == WidgetState::Focused { Color::YELLOW } else { colors.border }, theme_border_width());
+    let text_rect = Rect::from_pos_size(rect.min + Vec2::splat(4.0), rect.size() - Vec2::splat(8.0));
+    draw_label(fb, text_rect, text, colors);
+    // Blinking cursor when focused
+    if state == WidgetState::Focused {
+        let cx = (text_rect.min.x + text.len() as f32 * 8.0) as u32;
+        let cy = text_rect.min.y as u32;
+        let ch = text_rect.height() as u32;
+        for y in cy..cy.saturating_add(ch) {
+            fb.set_pixel(cx, y, colors.text);
+        }
+    }
+}
+
+fn fill_rect_rounded(fb: &mut Framebuffer, rect: Rect, color: Color) {
+    lanela_render::raster::fill_rect(fb, rect.min.x as u32, rect.min.y as u32, rect.width() as u32, rect.height() as u32, color);
+}
+
+fn stroke_rect_rounded(fb: &mut Framebuffer, rect: Rect, color: Color, _radius: f32) {
+    lanela_render::raster::stroke_rect(fb, rect.min.x as u32, rect.min.y as u32, rect.width() as u32, rect.height() as u32, color);
+}
+
+fn theme_border_width() -> f32 { 1.0 }
+
+fn draw_ascii_char(fb: &mut Framebuffer, x: u32, y: u32, ch: char, color: Color) {
+    // 5x7 bitmap font for a small subset of printable ASCII.
+    let bitmap: u64 = match ch {
+        'A' => 0b01110_10001_10001_11111_10001_10001_10001,
+        'B' => 0b11110_10001_11110_10001_10001_10001_11110,
+        'C' => 0b01111_10000_10000_10000_10000_10000_01111,
+        'D' => 0b11110_10001_10001_10001_10001_10001_11110,
+        'E' => 0b11111_10000_11110_10000_10000_10000_11111,
+        'F' => 0b11111_10000_11110_10000_10000_10000_10000,
+        'G' => 0b01111_10000_10000_10111_10001_10001_01111,
+        'H' => 0b10001_10001_11111_10001_10001_10001_10001,
+        'I' => 0b11111_00100_00100_00100_00100_00100_11111,
+        'K' => 0b10001_10010_10100_11000_10100_10010_10001,
+        'L' => 0b10000_10000_10000_10000_10000_10000_11111,
+        'M' => 0b10001_11011_10101_10001_10001_10001_10001,
+        'N' => 0b10001_11001_10101_10011_10001_10001_10001,
+        'O' => 0b01110_10001_10001_10001_10001_10001_01110,
+        'P' => 0b11110_10001_11110_10000_10000_10000_10000,
+        'R' => 0b11110_10001_11110_10100_10010_10001_10001,
+        'S' => 0b01111_10000_01110_00001_00001_10001_01110,
+        'T' => 0b11111_00100_00100_00100_00100_00100_00100,
+        'U' => 0b10001_10001_10001_10001_10001_10001_01110,
+        'V' => 0b10001_10001_10001_10001_10001_01010_00100,
+        'W' => 0b10001_10001_10101_10101_11011_10001_10001,
+        'X' => 0b10001_10001_01010_00100_01010_10001_10001,
+        'Y' => 0b10001_10001_01010_00100_00100_00100_00100,
+        'Z' => 0b11111_00001_00010_00100_01000_10000_11111,
+        '0' => 0b01110_10001_10101_10101_10101_10001_01110,
+        '1' => 0b00100_01100_00100_00100_00100_00100_01110,
+        '2' => 0b01111_00001_00010_00100_01000_10000_11111,
+        '3' => 0b11111_00001_00111_00001_00001_10001_01110,
+        '4' => 0b10001_10001_10101_11111_00100_00100_00100,
+        '5' => 0b11111_10000_11110_00001_00001_10001_01110,
+        '6' => 0b01110_10000_11110_10001_10001_10001_01110,
+        '7' => 0b11111_00001_00010_00100_01000_01000_01000,
+        '8' => 0b01110_10001_01110_10001_10001_10001_01110,
+        '9' => 0b01110_10001_10001_01111_00001_00010_01100,
+        ' ' => 0,
+        '.' => 0b00000_00000_00000_00000_00000_00100_00100,
+        ',' => 0b00000_00000_00000_00000_00100_00100_00000,
+        ':' => 0b00000_00100_00000_00000_00100_00100_00000,
+        '!' => 0b00100_00100_00100_00100_00100_00000_00100,
+        '?' => 0b01110_00001_00010_00100_00000_00100_00000,
+        '-' => 0b00000_00000_00100_00000_00000_00000_00000,
+        '+' => 0b00000_00100_00100_01110_00100_00100_00000,
+        '=' => 0b00000_00000_01110_00000_01110_00000_00000,
+        'x' => 0b10001_01010_00100_01010_10001_00000_00000,
+        '[' => 0b11110_10000_10000_10000_10000_10000_11110,
+        ']' => 0b01111_00001_00001_00001_00001_00001_01111,
+        _ => 0,
+    };
+    let glyph_w = 5;
+    let glyph_h = 7;
+    for row in 0..glyph_h {
+        for col in 0..glyph_w {
+            let bit = 1u64 << ((glyph_h - 1 - row) * glyph_w + col);
+            if bitmap & bit != 0 {
+                let px = x + col;
+                let py = y + row;
+                if px < fb.width && py < fb.height {
+                    fb.set_pixel(px, py, color);
+                }
+            }
+        }
+    }
+}
+
+/// Returns whether a point is inside the widget rect.
+pub fn widget_contains(w: &WidgetNode, point: Vec2) -> bool {
+    w.rect.contains(point)
+}
+
+/// Determines the interaction state for a widget given hover/active ids.
+pub fn widget_interaction(w: &WidgetNode, hovered: Option<u64>, active: Option<u64>) -> WidgetInteraction {
+    if w.disabled {
+        return WidgetInteraction::None;
+    }
+    if active == Some(w.id) {
+        return WidgetInteraction::Pressed;
+    }
+    if hovered == Some(w.id) {
+        return WidgetInteraction::Hovered;
+    }
+    WidgetInteraction::None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::canvas::{WidgetNode, WidgetKind};
+    use crate::style::{Theme, WidgetState};
+    use lanela_math::Vec2;
+
+    #[test]
+    fn interaction_states() {
+        let w = WidgetNode { id: 1, rect: Default::default(), kind: WidgetKind::Button, state: WidgetState::Normal, disabled: false, label: String::new() };
+        assert_eq!(widget_interaction(&w, Some(1), None), WidgetInteraction::Hovered);
+        assert_eq!(widget_interaction(&w, Some(1), Some(1)), WidgetInteraction::Pressed);
+        let disabled = WidgetNode { disabled: true, ..w };
+        assert_eq!(widget_interaction(&disabled, Some(1), Some(1)), WidgetInteraction::None);
+    }
+
+    #[test]
+    fn draw_button_does_not_panic() {
+        let mut fb = Framebuffer::new(40, 20);
+        let theme = Theme::default();
+        let w = WidgetNode { id: 1, rect: Rect::from_x_y_w_h(2.0, 2.0, 16.0, 8.0), kind: WidgetKind::Button, state: WidgetState::Normal, disabled: false, label: "OK".into() };
+        draw_button(&mut fb, w.rect, &w.label, theme.colors_for(w.state));
+        assert!(fb.get_pixel(2, 2).is_some());
+    }
+
+    #[test]
+    fn ascii_char_renders() {
+        let mut fb = Framebuffer::new(10, 10);
+        draw_ascii_char(&mut fb, 0, 0, 'A', Color::WHITE);
+        // 'A' top row is 01110 -> column 2 is lit, column 0 is not.
+        assert_eq!(fb.get_pixel(2, 0), Some(Color::WHITE));
+        assert_eq!(fb.get_pixel(0, 0), Some(Color::TRANSPARENT));
+    }
+}

@@ -1,0 +1,26 @@
+[workspace]
+resolver = "2"
+members = ["crates/*", "demos/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+lanela-math = { path = "crates/lanela-math" }
+lanela-core = { path = "crates/lanela-core" }
+lanela-render = { path = "crates/lanela-render" }
+lanela-2d = { path = "crates/lanela-2d" }
+lanela-3d = { path = "crates/lanela-3d" }
+lanela-ui = { path = "crates/lanela-ui" }
+lanela-scene = { path = "crates/lanela-scene" }
+lanela-app = { path = "crates/lanela-app" }
+png = "0.17"
+
+[profile.dev]
+opt-level = 1
+
+[profile.release]
+opt-level = 3
+lto = "thin"

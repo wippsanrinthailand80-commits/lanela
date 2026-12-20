@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Build a Linux .deb package containing the lanela demos and C library.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+VERSION="${LANELA_VERSION:-0.1.0}"
+ARCH="$(dpkg --print-architecture)"
+OUT="dist/linux"
+PKG="$OUT/lanela_${VERSION}_${ARCH}"
+
+echo "[linux] building release binaries"
+cargo build --release -p lanela-2d-demo -p lanela-3d-demo -p lanela-capi
+
+rm -rf "$PKG"
+mkdir -p "$PKG/DEBIAN" \
+         "$PKG/usr/bin" \
+         "$PKG/usr/lib/lanela" \
+         "$PKG/usr/include" \
+         "$PKG/usr/share/lanela/assets" \
+         "$PKG/usr/share/doc/lanela" \
+         "$PKG/usr/share/applications"
+
+cp target/release/lanela-2d-demo "$PKG/usr/bin/lanela-2d-demo"
+cp target/release/lanela-3d-demo "$PKG/usr/bin/lanela-3d-demo"
+cp target/release/liblanela_capi.so "$PKG/usr/lib/lanela/"
+cp include/lanela.h "$PKG/usr/include/"
+cp demos/demo-2d/assets/demo.lnl "$PKG/usr/share/lanela/assets/"
+cp README.md "$PKG/usr/share/doc/lanela/README.md"
+
+cat > "$PKG/DEBIAN/control" <<EOF
+Package: lanela
+Version: $VERSION
+Section: games
+Priority: optional
+Architecture: $ARCH
+Depends: libc6 (>= 2.28)
+Maintainer: lanela Engine <maintainer@lanela.local>
+Description: lanela modular game engine demo suite
+ lanela is a modular game engine with a software 2D/3D renderer,
+ UI system, .lnl scene files and a C ABI for C++ applications.
+ This package contains the demo games, shared library and header.
+EOF
+
+cat > "$PKG/usr/share/applications/lanela-2d-demo.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=lanela 2D Demo
+Comment=A lanela engine demo
+Exec=lanela-2d-demo
+Terminal=true
+Categories=Game;
+EOF
+
+cat > "$PKG/usr/share/applications/lanela-3d-demo.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=lanela 3D Demo
+Comment=A lanela engine demo
+Exec=lanela-3d-demo
+Terminal=true
+Categories=Game;
+EOF
+
+chmod 755 "$PKG/usr/bin/lanela-2d-demo" "$PKG/usr/bin/lanela-3d-demo"
+dpkg-deb --build "$PKG" "$OUT/lanela_${VERSION}_${ARCH}.deb"
+
+echo "[linux] wrote $OUT/lanela_${VERSION}_${ARCH}.deb"

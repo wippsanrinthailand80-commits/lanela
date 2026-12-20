@@ -1,0 +1,19 @@
+# lanela scene demo
+scene "Demo Scene"
+
+object "Player" {
+  position 200 150 0
+  rotation 0 0 0
+  scale 1 1 1
+  sprite 1
+  visible true
+  tag "player"
+  color 0x6495ED
+}
+
+object "Grid" {
+  position 0 0 0
+  scale 1 1 1
+  visible true
+  tag "background"
+}

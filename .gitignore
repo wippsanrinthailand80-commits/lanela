@@ -1,0 +1,15 @@
+# Rust build artifacts
+/target/
+**/target/
+
+# Generated packaging / staging directories
+/build/
+/out/
+/dist/
+
+# Generated Android native libraries (rebuild with scripts/package-android.sh)
+/android/app/src/main/jniLibs/
+
+# Editor / OS files
+.DS_Store
+*.swp

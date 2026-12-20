@@ -1,0 +1,13 @@
+[package]
+name = "lanela-capi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[dependencies]
+lanela-math = { workspace = true }
+lanela-render = { workspace = true }
+lanela-app = { workspace = true }

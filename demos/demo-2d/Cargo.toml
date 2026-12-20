@@ -1,0 +1,19 @@
+[package]
+name = "lanela-2d-demo"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "lanela-2d-demo"
+path = "src/main.rs"
+
+[dependencies]
+lanela-math = { workspace = true }
+lanela-core = { workspace = true }
+lanela-render = { workspace = true }
+lanela-2d = { workspace = true }
+lanela-ui = { workspace = true }
+lanela-scene = { workspace = true }
+lanela-app = { workspace = true }

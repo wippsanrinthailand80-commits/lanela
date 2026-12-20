@@ -1,0 +1,9 @@
+[package]
+name = "lanela-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+lanela-math = { workspace = true }
+lanela-render = { workspace = true }
