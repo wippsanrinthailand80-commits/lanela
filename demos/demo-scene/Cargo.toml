@@ -16,4 +16,5 @@ lanela-render = { workspace = true }
 lanela-2d = { workspace = true }
 lanela-ui = { workspace = true }
 lanela-scene = { workspace = true }
+lanela-audio = { workspace = true }
 lanela-app = { workspace = true }

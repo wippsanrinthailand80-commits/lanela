@@ -9,6 +9,7 @@ lanela-math = { workspace = true }
 lanela-core = { workspace = true }
 lanela-render = { workspace = true }
 lanela-ui = { workspace = true }
+lanela-audio = { workspace = true }
 png = { workspace = true }
 
 [features]

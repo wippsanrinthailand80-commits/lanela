@@ -8,3 +8,4 @@ license.workspace = true
 lanela-math = { workspace = true }
 lanela-render = { workspace = true }
 lanela-ui = { workspace = true }
+lanela-audio = { workspace = true }

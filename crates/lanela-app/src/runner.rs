@@ -28,7 +28,7 @@ impl Default for RunnerConfig {
     }
 }
 
-/// The runner owns the framebuffer, input, time and UI canvas.
+/// The runner owns the framebuffer, input, time, UI canvas and app context.
 pub struct Runner<G: Game> {
     config: RunnerConfig,
     game: G,
@@ -36,13 +36,14 @@ pub struct Runner<G: Game> {
     input: Input,
     time: Time,
     ui: UiCanvas,
+    ctx: AppContext,
     running: bool,
     accumulate: f32,
 }
 
 impl<G: Game> Runner<G> {
     pub fn new(mut game: G, config: RunnerConfig) -> Self {
-        let mut ctx = AppContext { time: 0.0, delta: 0.0 };
+        let mut ctx = AppContext::default();
         game.init(&mut ctx);
         let width = config.width;
         let height = config.height;
@@ -53,9 +54,19 @@ impl<G: Game> Runner<G> {
             input: Input::new(),
             time: Time::new(),
             ui: UiCanvas::new(),
+            ctx,
             running: true,
             accumulate: 0.0,
         }
+    }
+
+    /// The shared app context, including the software audio mixer.
+    pub fn ctx(&self) -> &AppContext {
+        &self.ctx
+    }
+
+    pub fn ctx_mut(&mut self) -> &mut AppContext {
+        &mut self.ctx
     }
 
     pub fn config(&self) -> &RunnerConfig {
@@ -90,6 +101,15 @@ impl<G: Game> Runner<G> {
         &mut self.ui
     }
 
+    /// The running game instance.
+    pub fn game(&self) -> &G {
+        &self.game
+    }
+
+    pub fn game_mut(&mut self) -> &mut G {
+        &mut self.game
+    }
+
     pub fn is_running(&self) -> bool {
         self.running
     }
@@ -103,8 +123,9 @@ impl<G: Game> Runner<G> {
         self.config.width = width;
         self.config.height = height;
         self.fb = Framebuffer::new(width, height);
-        let mut ctx = AppContext { time: self.time.elapsed(), delta: self.time.delta };
-        self.game.resize(&mut ctx, lanela_math::Vec2::new(width as f32, height as f32));
+        self.ctx.time = self.time.elapsed();
+        self.ctx.delta = self.time.delta;
+        self.game.resize(&mut self.ctx, lanela_math::Vec2::new(width as f32, height as f32));
     }
 
     /// Runs one frame: process input, fixed-step update, render, then UI.
@@ -113,22 +134,28 @@ impl<G: Game> Runner<G> {
         self.time.tick(dt);
         self.ui.begin_frame();
 
-        let mut ctx = AppContext { time: self.time.elapsed(), delta: dt };
+        self.ctx.time = self.time.elapsed();
+        self.ctx.delta = dt;
 
         // Fixed-step update.
         self.accumulate += dt;
         while self.accumulate >= self.config.fixed_dt {
-            self.game.update(&mut ctx, self.config.fixed_dt);
+            self.ctx.delta = self.config.fixed_dt;
+            self.game.update(&mut self.ctx, self.config.fixed_dt);
             self.accumulate -= self.config.fixed_dt;
         }
+        self.ctx.delta = dt;
 
         // Render into framebuffer.
         self.fb.clear(lanela_math::Color::rgb(0.05, 0.06, 0.08));
-        self.game.render(&mut ctx, &mut self.fb);
+        self.game.render(&mut self.ctx, &mut self.fb);
 
         // Let the game register widgets for this frame.
-        self.game.ui(&mut self.ui, &mut ctx);
+        self.game.ui(&mut self.ui, &mut self.ctx);
         lanela_ui::widgets::draw_all(&mut self.fb, &self.ui);
+
+        // Advance the audio playhead in step with real time.
+        self.ctx.audio.tick(dt);
 
         // Present (headless: nothing to do; windowed backend flips buffers).
     }
@@ -142,5 +169,40 @@ impl<G: Game> Runner<G> {
         while self.running {
             step(self);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lanela_audio::Sfx;
+
+    struct AudioGame {
+        frames: u32,
+    }
+
+    impl Game for AudioGame {
+        fn update(&mut self, ctx: &mut AppContext, _dt: f32) {
+            self.frames += 1;
+            if ctx.audio.active_voices() == 0 {
+                ctx.audio.play(Sfx::tone(440.0, 0.2));
+            }
+        }
+    }
+
+    #[test]
+    fn runner_advances_audio_and_keeps_ctx_alive() {
+        let mut runner = Runner::new(AudioGame { frames: 0 }, RunnerConfig::default());
+        runner.run_frame(1.0 / 60.0);
+        assert!(runner.ctx().audio.playhead() > 0.0);
+        assert!(runner.ctx().audio.active_voices() > 0);
+        assert_eq!(runner.game().frames, 1);
+
+        // Run long enough for the voice to finish and be dropped.
+        for _ in 0..120 {
+            runner.run_frame(1.0 / 60.0);
+        }
+        // The game re-plays whenever it goes idle, so at most one voice.
+        assert!(runner.ctx().audio.active_voices() <= 1);
     }
 }

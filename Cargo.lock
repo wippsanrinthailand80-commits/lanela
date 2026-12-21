@@ -92,12 +92,17 @@ dependencies = [
 name = "lanela-app"
 version = "0.1.0"
 dependencies = [
+ "lanela-audio",
  "lanela-core",
  "lanela-math",
  "lanela-render",
  "lanela-ui",
  "png",
 ]
+
+[[package]]
+name = "lanela-audio"
+version = "0.1.0"
 
 [[package]]
 name = "lanela-capi"
@@ -112,6 +117,7 @@ dependencies = [
 name = "lanela-core"
 version = "0.1.0"
 dependencies = [
+ "lanela-audio",
  "lanela-math",
  "lanela-render",
  "lanela-ui",
@@ -145,6 +151,7 @@ version = "0.1.0"
 dependencies = [
  "lanela-2d",
  "lanela-app",
+ "lanela-audio",
  "lanela-core",
  "lanela-math",
  "lanela-render",

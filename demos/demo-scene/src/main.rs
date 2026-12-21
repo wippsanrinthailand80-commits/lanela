@@ -6,6 +6,7 @@ use lanela_2d::sprite::Sprite;
 use lanela_app::export::ascii_preview;
 use lanela_app::runner::RunnerConfig;
 use lanela_app::window::HeadlessWindow;
+use lanela_audio::{Envelope, Sfx};
 use lanela_core::app::{AppContext, Game};
 use lanela_math::{Color, Rect, Vec2};
 use lanela_render::framebuffer::Framebuffer;
@@ -13,11 +14,18 @@ use lanela_render::raster;
 use lanela_scene::runtime::{LoadedScene, SceneAssets};
 use lanela_ui::canvas::UiCanvas;
 
+/// A little C-major arpeggio for the background loop.
+const ARPEGGIO: [f32; 4] = [523.25, 659.25, 783.99, 1046.5];
+
 struct DemoScene {
     loaded: LoadedScene,
     assets: SceneAssets,
     time: f32,
     spin_gems: bool,
+    next_note: f32,
+    note_index: usize,
+    /// PCM captured from the mixer each step, exported as audio.wav.
+    recorded: Vec<f32>,
 }
 
 impl DemoScene {
@@ -52,7 +60,15 @@ impl DemoScene {
             },
         );
 
-        Self { loaded, assets, time: 0.0, spin_gems: true }
+        Self {
+            loaded,
+            assets,
+            time: 0.0,
+            spin_gems: true,
+            next_note: 0.0,
+            note_index: 0,
+            recorded: Vec::new(),
+        }
     }
 
     fn player_entity(&self) -> Option<u64> {
@@ -71,8 +87,25 @@ impl Game for DemoScene {
         );
     }
 
-    fn update(&mut self, _ctx: &mut AppContext, dt: f32) {
+    fn update(&mut self, ctx: &mut AppContext, dt: f32) {
         self.time += dt;
+
+        // Capture this step's audio into the recording buffer.
+        let frames = (dt * ctx.audio.sample_rate as f32).round() as usize;
+        let pcm = ctx.audio.render(frames);
+        self.recorded.extend(pcm);
+
+        // A quiet arpeggio keeps the demo audible.
+        if self.time >= self.next_note {
+            let note = ARPEGGIO[self.note_index % ARPEGGIO.len()];
+            self.note_index += 1;
+            self.next_note += 0.4;
+            ctx.audio.play(
+                Sfx::tone(note, 0.09)
+                    .with_volume(0.12)
+                    .with_envelope(Envelope::percussive()),
+            );
+        }
 
         // Bob the player up and down by mutating its entity transform.
         if let Some(entity) = self.player_entity() {
@@ -116,7 +149,7 @@ impl Game for DemoScene {
         lanela_scene::runtime::draw_2d(fb, &cam, &self.loaded, &self.assets, Color::WHITE);
     }
 
-    fn ui(&mut self, ui: &mut UiCanvas, _ctx: &mut AppContext) {
+    fn ui(&mut self, ui: &mut UiCanvas, ctx: &mut AppContext) {
         ui.panel(1, Rect::from_x_y_w_h(8.0, 8.0, 190.0, 64.0));
         ui.label(2, Rect::from_x_y_w_h(16.0, 14.0, 170.0, 16.0), "LANELA SCENE DEMO");
         ui.label(
@@ -132,7 +165,14 @@ impl Game for DemoScene {
         );
         if toggled {
             self.spin_gems = !self.spin_gems;
+            ctx.audio.play(Sfx::noise(0.05).with_volume(0.2));
         }
+    }
+}
+
+impl DemoScene {
+    fn write_audio(&self, path: &std::path::Path) -> std::io::Result<()> {
+        lanela_audio::wav::write_wav(&self.recorded, 44_100, path)
     }
 }
 
@@ -162,6 +202,13 @@ fn main() {
     window.run_frames(45);
     window.export_last_frame("final.png").expect("export failed");
 
+    let audio_path = std::path::Path::new("/root/game-engine/out/scene/audio.wav");
+    window
+        .runner()
+        .game()
+        .write_audio(audio_path)
+        .expect("audio export failed");
+
     println!("{}", ascii_preview(window.runner().fb(), 80, 30));
-    println!("[scene demo] wrote /root/game-engine/out/scene/final.png");
+    println!("[scene demo] wrote /root/game-engine/out/scene/final.png + audio.wav");
 }

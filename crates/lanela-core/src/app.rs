@@ -18,10 +18,13 @@ pub trait Game: Sized {
 pub struct AppContext {
     pub time: f32,
     pub delta: f32,
+    /// Software audio mixer owned by the runner. Play effects from `update`
+    /// or `ui`; the runner advances its playhead every frame.
+    pub audio: lanela_audio::AudioContext,
 }
 
 impl Default for AppContext {
     fn default() -> Self {
-        Self { time: 0.0, delta: 0.0 }
+        Self { time: 0.0, delta: 0.0, audio: lanela_audio::AudioContext::new(44_100) }
     }
 }
