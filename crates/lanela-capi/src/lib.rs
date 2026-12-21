@@ -2,6 +2,15 @@
 //!
 //! All exported functions are `extern "C"` and follow the `lanela_*` prefix.
 //! See `include/lanela.h` for the C++ header.
+//!
+//! - Framebuffer primitives live in this module (`lanela_fb_*`)
+//! - Game loop: [`game`] (`lanela_game_*`)
+//! - Scene loading: [`scene`] (`lanela_scene_*`)
+//! - Audio synthesis: [`audio`] (`lanela_audio_*`)
+
+pub mod audio;
+pub mod game;
+pub mod scene;
 
 use lanela_math::Color;
 use lanela_render::framebuffer::Framebuffer;

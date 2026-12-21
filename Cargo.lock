@@ -109,8 +109,11 @@ name = "lanela-capi"
 version = "0.1.0"
 dependencies = [
  "lanela-app",
+ "lanela-audio",
+ "lanela-core",
  "lanela-math",
  "lanela-render",
+ "lanela-scene",
 ]
 
 [[package]]

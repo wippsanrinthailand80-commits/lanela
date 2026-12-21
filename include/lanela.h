@@ -2,7 +2,8 @@
  * lanela.h - C/C++ header for the lanela engine C ABI.
  *
  * The engine itself is written in Rust; this header lets C++ applications
- * drive the software renderer and framebuffer directly.
+ * drive the software renderer, run a game loop, load `.lnl` scenes and
+ * synthesize audio without knowing Rust.
  */
 
 #ifndef LANELA_H
@@ -13,17 +14,19 @@ extern "C" {
 #endif
 
 typedef struct lanela_framebuffer lanela_framebuffer;
+typedef struct lanela_game lanela_game;
+typedef struct lanela_scene lanela_scene;
 
-/* Engine */
+/* ---- Engine ---------------------------------------------------------- */
 const char* lanela_version(void);
 
-/* Framebuffer lifecycle */
+/* ---- Framebuffer lifecycle ------------------------------------------- */
 lanela_framebuffer* lanela_fb_create(unsigned int width, unsigned int height);
 void                lanela_fb_destroy(lanela_framebuffer* fb);
 unsigned int        lanela_fb_width(lanela_framebuffer* fb);
 unsigned int        lanela_fb_height(lanela_framebuffer* fb);
 
-/* Drawing (colors are floats in [0,1]) */
+/* ---- Drawing (colors are floats in [0,1]) ---------------------------- */
 void lanela_fb_clear(lanela_framebuffer* fb, float r, float g, float b, float a);
 void lanela_fb_set_pixel(lanela_framebuffer* fb, unsigned int x, unsigned int y,
                          float r, float g, float b, float a);
@@ -36,14 +39,88 @@ void lanela_fb_line(lanela_framebuffer* fb, float x0, float y0, float x1, float 
 void lanela_fb_circle(lanela_framebuffer* fb, int cx, int cy, int radius,
                       float r, float g, float b, float a);
 
-/* Output */
+/* ---- Output ---------------------------------------------------------- */
 int  lanela_fb_export_png(lanela_framebuffer* fb, const char* path);
 void lanela_fb_ascii(lanela_framebuffer* fb, unsigned int cols, unsigned int rows);
+
+/* ---- Game loop ------------------------------------------------------- */
+typedef struct lanela_game_config {
+    unsigned int width;
+    unsigned int height;
+    const char*  title;      /* NUL-terminated, may be NULL */
+    float        fixed_dt;   /* seconds; <= 0 uses 1/60 */
+} lanela_game_config;
+
+typedef struct lanela_game_callbacks {
+    void (*init)(void* user_data);
+    void (*update)(void* user_data, float dt, float time);
+    void (*render)(void* user_data, lanela_framebuffer* fb, float dt);
+    void (*resize)(void* user_data, unsigned int width, unsigned int height);
+    void* user_data;
+} lanela_game_callbacks;
+
+/* Creates a game runner. Returns NULL on failure. */
+lanela_game* lanela_game_create(const lanela_game_config* config,
+                                const lanela_game_callbacks* callbacks);
+void         lanela_game_destroy(lanela_game* game);
+
+/* Runs the loop: max_frames frames, or until quit when max_frames == 0. */
+void         lanela_game_run(lanela_game* game, unsigned long long max_frames);
+void         lanela_game_quit(lanela_game* game);
+
+/* The runner's framebuffer (valid while the game handle is alive). */
+lanela_framebuffer* lanela_game_fb(lanela_game* game);
+float        lanela_game_time(lanela_game* game);
+
+/* Audio: waveform 0 sine, 1 square, 2 triangle, 3 saw, 4 noise. */
+int          lanela_game_play_tone(lanela_game* game, unsigned int waveform,
+                                   float frequency, float duration, float volume);
+/* Mix the next `frames` samples into `out`. Call from the render callback to
+ * capture this frame's audio. Returns the number of samples written. */
+unsigned int lanela_game_render_audio(lanela_game* game, float* out, unsigned int frames);
+/* Render all remaining scheduled voices to a mono 16-bit WAV file. */
+int          lanela_game_export_wav(lanela_game* game, const char* path);
+
+/* ---- Scenes (.lnl) --------------------------------------------------- */
+lanela_scene* lanela_scene_load_text(const char* src);
+lanela_scene* lanela_scene_load_file(const char* path);
+void          lanela_scene_destroy(lanela_scene* scene);
+
+const char*   lanela_scene_name(lanela_scene* scene);
+unsigned int  lanela_scene_object_count(lanela_scene* scene);
+const char*   lanela_scene_object_name(lanela_scene* scene, unsigned int index);
+/* Returns the object index, or -1 if no object has that name. */
+int           lanela_scene_find(lanela_scene* scene, const char* name);
+
+/* Each writes 3 floats to `out` and returns 1 on success, 0 on failure. */
+int           lanela_scene_object_position(lanela_scene* scene, unsigned int index, float out_xyz[3]);
+int           lanela_scene_object_rotation(lanela_scene* scene, unsigned int index, float out_xyz[3]);
+int           lanela_scene_object_scale(lanela_scene* scene, unsigned int index, float out_xyz[3]);
+/* Writes RGB floats; returns 1 if the object defines a color. */
+int           lanela_scene_object_color(lanela_scene* scene, unsigned int index, float out_rgb[3]);
+
+/* Returns 0 when the object has no sprite / mesh / material. */
+unsigned long long lanela_scene_object_sprite(lanela_scene* scene, unsigned int index);
+unsigned long long lanela_scene_object_mesh(lanela_scene* scene, unsigned int index);
+unsigned long long lanela_scene_object_material(lanela_scene* scene, unsigned int index);
+int           lanela_scene_object_visible(lanela_scene* scene, unsigned int index);
+unsigned int  lanela_scene_object_tag_count(lanela_scene* scene, unsigned int index);
+const char*   lanela_scene_object_tag(lanela_scene* scene, unsigned int index, unsigned int tag_index);
+
+/* ---- Audio synthesis ------------------------------------------------- */
+/* Renders a single synthesized tone to a mono 16-bit WAV file. */
+int lanela_audio_tone_wav(unsigned int waveform, float frequency, float duration,
+                          float volume, unsigned int sample_rate, const char* path);
+/* Writes raw mono float samples (in [-1, 1]) to a 16-bit WAV file. */
+int lanela_audio_write_wav(const float* samples, unsigned int count,
+                           unsigned int sample_rate, const char* path);
 
 #ifdef __cplusplus
 }
 
-/* Optional RAII wrapper for C++ users. */
+#include <cstddef>
+
+/* Optional RAII wrapper for framebuffers. */
 class LanelaFramebuffer {
 public:
     LanelaFramebuffer(unsigned int width, unsigned int height)
@@ -85,6 +162,52 @@ public:
 
 private:
     lanela_framebuffer* fb_;
+};
+
+/* Optional RAII wrapper for loaded scenes. */
+class LanelaScene {
+public:
+    explicit LanelaScene(const char* path) : scene_(lanela_scene_load_file(path)) {}
+
+    static LanelaScene from_text(const char* src) {
+        LanelaScene s;
+        lanela_scene_destroy(s.scene_);
+        s.scene_ = lanela_scene_load_text(src);
+        return s;
+    }
+
+    ~LanelaScene() { lanela_scene_destroy(scene_); }
+
+    LanelaScene(const LanelaScene&) = delete;
+    LanelaScene& operator=(const LanelaScene&) = delete;
+    LanelaScene(LanelaScene&& other) noexcept : scene_(other.scene_) { other.scene_ = nullptr; }
+    LanelaScene& operator=(LanelaScene&& other) noexcept {
+        if (this != &other) {
+            lanela_scene_destroy(scene_);
+            scene_ = other.scene_;
+            other.scene_ = nullptr;
+        }
+        return *this;
+    }
+
+    bool valid() const { return scene_ != nullptr; }
+    const char* name() const { return valid() ? lanela_scene_name(scene_) : ""; }
+    unsigned int count() const { return valid() ? lanela_scene_object_count(scene_) : 0; }
+    const char* object_name(unsigned int i) const { return lanela_scene_object_name(scene_, i); }
+    int find(const char* name) const { return lanela_scene_find(scene_, name); }
+    bool position(unsigned int i, float out[3]) const {
+        return lanela_scene_object_position(scene_, i, out) != 0;
+    }
+    bool color(unsigned int i, float out[3]) const {
+        return lanela_scene_object_color(scene_, i, out) != 0;
+    }
+    unsigned long long sprite(unsigned int i) const { return lanela_scene_object_sprite(scene_, i); }
+
+    lanela_scene* raw() const { return scene_; }
+
+private:
+    LanelaScene() : scene_(nullptr) {}
+    lanela_scene* scene_;
 };
 #endif /* __cplusplus */
 
