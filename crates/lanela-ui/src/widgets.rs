@@ -220,7 +220,6 @@ mod tests {
     use super::*;
     use crate::canvas::{WidgetNode, WidgetKind};
     use crate::style::{Theme, WidgetState};
-    use lanela_math::Vec2;
 
     #[test]
     fn interaction_states() {

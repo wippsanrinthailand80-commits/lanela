@@ -160,8 +160,26 @@ Output: `dist/android/lanela-demo.apk` (v1/v2/v3 signed). Install it on an
 arm64 Android device with `adb install dist/android/lanela-demo.apk`.
 `package-android.sh` is also available if you only want the `.so` libraries.
 
+## Windowed mode
+
+The optional `windowed` feature adds an interactive backend on top of
+`winit` + `softbuffer` — the software framebuffer is presented straight to the
+window, so no GPU is required. Keyboard, mouse and scroll events are translated
+into the engine's input and UI event types, and the framebuffer follows window
+resizes (including HiDPI physical sizes).
+
+```bash
+cargo run -p lanela-app --features windowed --example windowed
+```
+
+This needs a display server on desktop (X11/Wayland on Linux, native windows on
+Windows/macOS). On Android the backend compiles against winit's game-activity
+implementation, but running it requires an APK host rather than a plain binary.
+
 ## Status
 
 Core systems, both demo games, UI, `.lnl` scenes and the C ABI are implemented
-and covered by unit tests. A winit-based interactive window backend is stubbed
-behind the `windowed` feature (requires a display server).
+and covered by unit tests. The interactive window backend (winit + softbuffer)
+is implemented behind the `windowed` feature and its input/key mapping is
+covered by tests; the headless path remains the default and needs no display
+server.

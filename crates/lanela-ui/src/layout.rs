@@ -115,7 +115,6 @@ pub fn layout_children(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lanela_math::Vec2;
 
     #[test]
     fn horizontal_layout_spaces_children() {

@@ -11,7 +11,12 @@ lanela-render = { workspace = true }
 lanela-ui = { workspace = true }
 lanela-audio = { workspace = true }
 png = { workspace = true }
+winit = { version = "0.30", optional = true }
+softbuffer = { version = "0.4", optional = true }
 
 [features]
 default = []
-windowed = []
+# Desktop windowed backend (winit + softbuffer, no GPU). On Android the
+# winit backend also needs a game-activity implementation; enabling it is a
+# no-op on desktop targets where android-activity isn't compiled.
+windowed = ["dep:winit", "dep:softbuffer", "winit/android-game-activity"]
