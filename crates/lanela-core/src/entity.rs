@@ -106,6 +106,26 @@ pub struct Velocity {
     pub dy: f32,
 }
 
+/// The name of a game object, as assigned in a `.lnl` scene file.
+#[derive(Clone, Debug, Default)]
+pub struct Name(pub String);
+
+impl Name {
+    pub fn new(name: impl Into<String>) -> Self {
+        Self(name.into())
+    }
+}
+
+/// Gameplay tags attached to a game object.
+#[derive(Clone, Debug, Default)]
+pub struct Tags(pub Vec<String>);
+
+impl Tags {
+    pub fn has(&self, tag: &str) -> bool {
+        self.0.iter().any(|t| t == tag)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -126,5 +146,16 @@ mod tests {
         go.position = Vec3::new(1.0, 2.0, 3.0);
         let t = go.transform();
         assert!((t.translation() - Vec3::new(1.0, 2.0, 3.0)).length() < 1e-4);
+    }
+
+    #[test]
+    fn name_and_tags_components() {
+        let mut go = GameObject::new(3);
+        go.add_component(Name::new("Player"));
+        go.add_component(Tags(vec!["hero".into(), "player".into()]));
+        assert_eq!(go.component::<Name>().unwrap().0, "Player");
+        let tags = go.component::<Tags>().unwrap();
+        assert!(tags.has("hero"));
+        assert!(!tags.has("villain"));
     }
 }

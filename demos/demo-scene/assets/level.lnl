@@ -1,0 +1,77 @@
+# lanela scene demo level
+# A small room: floor, two floating platforms, a player, gems and torches.
+# Sprite ids are resolved by the demo's SceneAssets:
+#   1 = 16x16 tile (pivot 0,0)   2 = 20x24 player (pivot 0.5,1.0)
+#   3 = 12x12 gem  (pivot 0.5)   4 = 8x16 torch   (pivot 0.5,1.0)
+scene "Demo Room"
+
+# --- floor -------------------------------------------------------------
+object "Floor00" { position 0 344 0 sprite 1 tag "floor" color 0x3D4A5C }
+object "Floor01" { position 16 344 0 sprite 1 tag "floor" color 0x3D4A5C }
+object "Floor02" { position 32 344 0 sprite 1 tag "floor" color 0x3A4657 }
+object "Floor03" { position 48 344 0 sprite 1 tag "floor" color 0x3D4A5C }
+object "Floor04" { position 64 344 0 sprite 1 tag "floor" color 0x3A4657 }
+object "Floor05" { position 80 344 0 sprite 1 tag "floor" color 0x3D4A5C }
+object "Floor06" { position 96 344 0 sprite 1 tag "floor" color 0x3A4657 }
+object "Floor07" { position 112 344 0 sprite 1 tag "floor" color 0x3D4A5C }
+object "Floor08" { position 128 344 0 sprite 1 tag "floor" color 0x3A4657 }
+object "Floor09" { position 144 344 0 sprite 1 tag "floor" color 0x3D4A5C }
+object "Floor10" { position 160 344 0 sprite 1 tag "floor" color 0x3A4657 }
+object "Floor11" { position 176 344 0 sprite 1 tag "floor" color 0x3D4A5C }
+object "Floor12" { position 192 344 0 sprite 1 tag "floor" color 0x3A4657 }
+object "Floor13" { position 208 344 0 sprite 1 tag "floor" color 0x3D4A5C }
+object "Floor14" { position 224 344 0 sprite 1 tag "floor" color 0x3A4657 }
+object "Floor15" { position 240 344 0 sprite 1 tag "floor" color 0x3D4A5C }
+object "Floor16" { position 256 344 0 sprite 1 tag "floor" color 0x3A4657 }
+object "Floor17" { position 272 344 0 sprite 1 tag "floor" color 0x3D4A5C }
+object "Floor18" { position 288 344 0 sprite 1 tag "floor" color 0x3A4657 }
+object "Floor19" { position 304 344 0 sprite 1 tag "floor" color 0x3D4A5C }
+object "Floor20" { position 320 344 0 sprite 1 tag "floor" color 0x3A4657 }
+object "Floor21" { position 336 344 0 sprite 1 tag "floor" color 0x3D4A5C }
+object "Floor22" { position 352 344 0 sprite 1 tag "floor" color 0x3A4657 }
+object "Floor23" { position 368 344 0 sprite 1 tag "floor" color 0x3D4A5C }
+object "Floor24" { position 384 344 0 sprite 1 tag "floor" color 0x3A4657 }
+object "Floor25" { position 400 344 0 sprite 1 tag "floor" color 0x3D4A5C }
+object "Floor26" { position 416 344 0 sprite 1 tag "floor" color 0x3A4657 }
+object "Floor27" { position 432 344 0 sprite 1 tag "floor" color 0x3D4A5C }
+object "Floor28" { position 448 344 0 sprite 1 tag "floor" color 0x3A4657 }
+object "Floor29" { position 464 344 0 sprite 1 tag "floor" color 0x3D4A5C }
+
+# --- left platform ------------------------------------------------------
+object "PlatL0" { position 96 248 0 sprite 1 tag "platform" color 0x5A7CA6 }
+object "PlatL1" { position 112 248 0 sprite 1 tag "platform" color 0x5A7CA6 }
+object "PlatL2" { position 128 248 0 sprite 1 tag "platform" color 0x5A7CA6 }
+object "PlatL3" { position 144 248 0 sprite 1 tag "platform" color 0x5A7CA6 }
+object "PlatL4" { position 160 248 0 sprite 1 tag "platform" color 0x5A7CA6 }
+object "PlatL5" { position 176 248 0 sprite 1 tag "platform" color 0x5A7CA6 }
+object "PlatL6" { position 192 248 0 sprite 1 tag "platform" color 0x5A7CA6 }
+
+# --- right platform -----------------------------------------------------
+object "PlatR0" { position 288 152 0 sprite 1 tag "platform" color 0x5A7CA6 }
+object "PlatR1" { position 304 152 0 sprite 1 tag "platform" color 0x5A7CA6 }
+object "PlatR2" { position 320 152 0 sprite 1 tag "platform" color 0x5A7CA6 }
+object "PlatR3" { position 336 152 0 sprite 1 tag "platform" color 0x5A7CA6 }
+object "PlatR4" { position 352 152 0 sprite 1 tag "platform" color 0x5A7CA6 }
+object "PlatR5" { position 368 152 0 sprite 1 tag "platform" color 0x5A7CA6 }
+object "PlatR6" { position 384 152 0 sprite 1 tag "platform" color 0x5A7CA6 }
+
+# --- actors -------------------------------------------------------------
+object "Player" {
+  position 240 344 0
+  scale 1 1 1
+  sprite 2
+  visible true
+  tag "player"
+  tag "hero"
+  color 0x6495ED
+}
+
+object "Gem1" { position 144 232 0 sprite 3 tag "gem" color 0x40E0D0 }
+object "Gem2" { position 336 136 0 sprite 3 tag "gem" color 0x40E0D0 }
+object "Gem3" { position 240 296 0 sprite 3 tag "gem" color 0x7FFFD4 }
+
+object "Torch1" { position 48 344 0 sprite 4 tag "deco" color 0xFF9933 }
+object "Torch2" { position 432 344 0 sprite 4 tag "deco" color 0xFF9933 }
+
+# --- hidden (sanity check: must not render) ------------------------------
+object "Secret" { position 240 180 0 sprite 3 visible false tag "gem" color 0xFF0000 }

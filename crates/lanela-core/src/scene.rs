@@ -39,6 +39,10 @@ impl Scene {
         &self.objects
     }
 
+    pub fn object(&self, id: u64) -> Option<&GameObject> {
+        self.objects.iter().find(|o| o.id == crate::entity::Entity(id))
+    }
+
     pub fn object_mut(&mut self, id: u64) -> Option<&mut GameObject> {
         self.objects.iter_mut().find(|o| o.id == crate::entity::Entity(id))
     }

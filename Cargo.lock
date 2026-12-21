@@ -54,6 +54,7 @@ name = "lanela-2d"
 version = "0.1.0"
 dependencies = [
  "lanela-math",
+ "lanela-render",
 ]
 
 [[package]]
@@ -131,7 +132,24 @@ dependencies = [
 name = "lanela-scene"
 version = "0.1.0"
 dependencies = [
+ "lanela-2d",
+ "lanela-3d",
+ "lanela-core",
  "lanela-math",
+ "lanela-render",
+]
+
+[[package]]
+name = "lanela-scene-demo"
+version = "0.1.0"
+dependencies = [
+ "lanela-2d",
+ "lanela-app",
+ "lanela-core",
+ "lanela-math",
+ "lanela-render",
+ "lanela-scene",
+ "lanela-ui",
 ]
 
 [[package]]

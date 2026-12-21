@@ -82,6 +82,67 @@ pub fn line(fb: &mut Framebuffer, p0: Vec2, p1: Vec2, color: Color) {
     }
 }
 
+/// Fills a convex quadrilateral given its four corners in order.
+///
+/// Used for transformed sprites: the corners are usually already in screen
+/// space. Blends with alpha like [`Framebuffer::set_pixel`].
+pub fn fill_quad(fb: &mut Framebuffer, corners: [Vec2; 4], color: Color) {
+    let mut min_x = f32::MAX;
+    let mut min_y = f32::MAX;
+    let mut max_x = f32::MIN;
+    let mut max_y = f32::MIN;
+    for c in corners {
+        min_x = min_x.min(c.x);
+        min_y = min_y.min(c.y);
+        max_x = max_x.max(c.x);
+        max_y = max_y.max(c.y);
+    }
+    if max_x < 0.0 || max_y < 0.0 || min_x >= fb.width as f32 || min_y >= fb.height as f32 {
+        return;
+    }
+    let x0 = (min_x.floor().max(0.0)) as u32;
+    let x1 = (max_x.ceil().min(fb.width as f32 - 1.0)) as u32;
+    let y0 = (min_y.floor().max(0.0)) as u32;
+    let y1 = (max_y.ceil().min(fb.height as f32 - 1.0)) as u32;
+
+    for y in y0..=y1 {
+        for x in x0..=x1 {
+            let px = x as f32 + 0.5;
+            let py = y as f32 + 0.5;
+            if point_in_quad(&corners, px, py) {
+                fb.set_pixel(x, y, color);
+            }
+        }
+    }
+}
+
+/// Convexity test: the point must be on the same side of every edge.
+fn point_in_quad(corners: &[Vec2; 4], px: f32, py: f32) -> bool {
+    let mut saw_positive = false;
+    let mut saw_negative = false;
+    for i in 0..4 {
+        let a = corners[i];
+        let b = corners[(i + 1) % 4];
+        let cross = (b.x - a.x) * (py - a.y) - (b.y - a.y) * (px - a.x);
+        if cross > 1e-6 {
+            saw_positive = true;
+        } else if cross < -1e-6 {
+            saw_negative = true;
+        }
+        if saw_positive && saw_negative {
+            return false;
+        }
+    }
+    true
+}
+
+/// Strokes the outline of a quadrilateral.
+pub fn stroke_quad(fb: &mut Framebuffer, corners: [Vec2; 4], color: Color) {
+    for i in 0..4 {
+        line(fb, corners[i], corners[(i + 1) % 4], color);
+    }
+}
+
 /// Draws a filled circle using the midpoint algorithm.
 pub fn fill_circle(fb: &mut Framebuffer, cx: i32, cy: i32, radius: i32, color: Color) {
     if radius <= 0 {
@@ -113,5 +174,51 @@ mod tests {
         line(&mut fb, Vec2::new(0.0, 0.0), Vec2::new(9.0, 9.0), Color::WHITE);
         assert_eq!(fb.get_pixel(0, 0), Some(Color::WHITE));
         assert_eq!(fb.get_pixel(9, 9), Some(Color::WHITE));
+    }
+
+    #[test]
+    fn axis_aligned_quad_fills() {
+        let mut fb = Framebuffer::new(16, 16);
+        let corners = [
+            Vec2::new(2.0, 2.0),
+            Vec2::new(10.0, 2.0),
+            Vec2::new(10.0, 8.0),
+            Vec2::new(2.0, 8.0),
+        ];
+        fill_quad(&mut fb, corners, Color::GREEN);
+        assert_eq!(fb.get_pixel(5, 5), Some(Color::GREEN));
+        assert_eq!(fb.get_pixel(1, 1), Some(Color::TRANSPARENT));
+        assert_eq!(fb.get_pixel(12, 12), Some(Color::TRANSPARENT));
+    }
+
+    #[test]
+    fn rotated_quad_respects_corners() {
+        let mut fb = Framebuffer::new(32, 32);
+        // Diamond: corners at edge midpoints.
+        let corners = [
+            Vec2::new(16.0, 2.0),
+            Vec2::new(30.0, 16.0),
+            Vec2::new(16.0, 30.0),
+            Vec2::new(2.0, 16.0),
+        ];
+        fill_quad(&mut fb, corners, Color::MAGENTA);
+        assert_eq!(fb.get_pixel(16, 16), Some(Color::MAGENTA));
+        assert_eq!(fb.get_pixel(1, 1), Some(Color::TRANSPARENT));
+        assert_eq!(fb.get_pixel(30, 30), Some(Color::TRANSPARENT));
+    }
+
+    #[test]
+    fn quad_blends_with_alpha() {
+        let mut fb = Framebuffer::new(4, 4);
+        fb.clear(Color::WHITE);
+        let corners = [
+            Vec2::new(0.0, 0.0),
+            Vec2::new(4.0, 0.0),
+            Vec2::new(4.0, 4.0),
+            Vec2::new(0.0, 4.0),
+        ];
+        fill_quad(&mut fb, corners, Color::new(0.0, 0.0, 0.0, 0.5));
+        let c = fb.get_pixel(2, 2).unwrap();
+        assert!((c.r - 0.5).abs() < 1e-3);
     }
 }

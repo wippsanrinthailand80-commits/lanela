@@ -15,11 +15,16 @@
 //!   tag "player"
 //! }
 //! ```
+//!
+//! Beyond parsing and writing, [`runtime`] instantiates scene files into live
+//! game entities and draws them with the 2D/3D renderers.
 
 pub mod parse;
+pub mod runtime;
 pub mod scene;
 pub mod write;
 
 pub use parse::{parse, ParseError};
+pub use runtime::{LoadedScene, SceneAssets, SceneLoadError};
 pub use scene::{ObjectDef, SceneFile};
 pub use write::write;

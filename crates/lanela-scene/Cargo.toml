@@ -6,3 +6,7 @@ license.workspace = true
 
 [dependencies]
 lanela-math = { workspace = true }
+lanela-core = { workspace = true }
+lanela-render = { workspace = true }
+lanela-2d = { workspace = true }
+lanela-3d = { workspace = true }

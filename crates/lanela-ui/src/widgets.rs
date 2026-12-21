@@ -51,8 +51,8 @@ fn draw_panel(fb: &mut Framebuffer, rect: Rect, colors: StateColors) {
 }
 
 fn draw_label(fb: &mut Framebuffer, rect: Rect, text: &str, colors: StateColors) {
-    // Software renderer has no font yet: draw a small underline bar + ASCII preview.
-    let y = (rect.min.y + rect.height() * 0.5).round() as u32;
+    // 5x7 bitmap font, vertically centered in the widget rect.
+    let y = (rect.min.y + (rect.height() - 7.0) * 0.5).round().max(0.0) as u32;
     let x = rect.min.x as u32;
     for (i, ch) in text.chars().enumerate() {
         if ch.is_whitespace() { continue; }
@@ -131,12 +131,14 @@ fn draw_ascii_char(fb: &mut Framebuffer, x: u32, y: u32, ch: char, color: Color)
         'G' => 0b01111_10000_10000_10111_10001_10001_01111,
         'H' => 0b10001_10001_11111_10001_10001_10001_10001,
         'I' => 0b11111_00100_00100_00100_00100_00100_11111,
+        'J' => 0b00111_00010_00010_00010_10010_10010_01100,
         'K' => 0b10001_10010_10100_11000_10100_10010_10001,
         'L' => 0b10000_10000_10000_10000_10000_10000_11111,
         'M' => 0b10001_11011_10101_10001_10001_10001_10001,
         'N' => 0b10001_11001_10101_10011_10001_10001_10001,
         'O' => 0b01110_10001_10001_10001_10001_10001_01110,
         'P' => 0b11110_10001_11110_10000_10000_10000_10000,
+        'Q' => 0b01110_10001_10001_10101_10011_10001_01110,
         'R' => 0b11110_10001_11110_10100_10010_10001_10001,
         'S' => 0b01111_10000_01110_00001_00001_10001_01110,
         'T' => 0b11111_00100_00100_00100_00100_00100_00100,
@@ -168,13 +170,21 @@ fn draw_ascii_char(fb: &mut Framebuffer, x: u32, y: u32, ch: char, color: Color)
         'x' => 0b10001_01010_00100_01010_10001_00000_00000,
         '[' => 0b11110_10000_10000_10000_10000_10000_11110,
         ']' => 0b01111_00001_00001_00001_00001_00001_01111,
+        '(' => 0b00010_00100_01000_01000_01000_00100_00010,
+        ')' => 0b01000_00100_00010_00010_00010_00100_01000,
+        '/' => 0b00001_00010_00010_00100_01000_01000_10000,
+        '\'' => 0b00100_00100_00000_00000_00000_00000_00000,
+        '_' => 0b00000_00000_00000_00000_00000_00000_11111,
+        '%' => 0b11001_11010_00010_00100_01000_01011_10011,
         _ => 0,
     };
     let glyph_w = 5;
     let glyph_h = 7;
     for row in 0..glyph_h {
         for col in 0..glyph_w {
-            let bit = 1u64 << ((glyph_h - 1 - row) * glyph_w + col);
+            // The literal groups run top-to-bottom, and within a group the
+            // leftmost pixel is the most significant bit.
+            let bit = 1u64 << ((glyph_h - 1 - row) * glyph_w + (glyph_w - 1 - col));
             if bitmap & bit != 0 {
                 let px = x + col;
                 let py = y + row;
@@ -237,5 +247,17 @@ mod tests {
         // 'A' top row is 01110 -> column 2 is lit, column 0 is not.
         assert_eq!(fb.get_pixel(2, 0), Some(Color::WHITE));
         assert_eq!(fb.get_pixel(0, 0), Some(Color::TRANSPARENT));
+    }
+
+    #[test]
+    fn glyphs_are_not_mirrored() {
+        let mut fb = Framebuffer::new(10, 10);
+        draw_ascii_char(&mut fb, 0, 0, 'L', Color::WHITE);
+        // 'L' top row is 10000: the left column must be lit, not the right.
+        assert_eq!(fb.get_pixel(0, 0), Some(Color::WHITE));
+        assert_eq!(fb.get_pixel(4, 0), Some(Color::TRANSPARENT));
+        // Bottom row is 11111: both ends lit.
+        assert_eq!(fb.get_pixel(0, 6), Some(Color::WHITE));
+        assert_eq!(fb.get_pixel(4, 6), Some(Color::WHITE));
     }
 }
