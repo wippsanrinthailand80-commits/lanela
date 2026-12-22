@@ -1,0 +1,10 @@
+[package]
+name = "lanela-dialog"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+lanela-math = { workspace = true }
+lanela-ui = { workspace = true }

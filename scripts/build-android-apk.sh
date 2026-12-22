@@ -23,8 +23,8 @@ cargo build -p lanela-capi --release --target "$TRIPLE"
 echo "[apk] building games ($TRIPLE)"
 cargo build --release --target "$TRIPLE" \
   -p lanela-2d-demo -p lanela-3d-demo -p lanela-scene-demo \
-  -p lanela-snake-demo -p lanela-breakout-demo
-for game in lanela-2d-demo lanela-3d-demo lanela-scene-demo lanela-snake-demo lanela-breakout-demo; do
+  -p lanela-snake-demo -p lanela-breakout-demo -p lanela-visual-novel-demo
+for game in lanela-2d-demo lanela-3d-demo lanela-scene-demo lanela-snake-demo lanela-breakout-demo lanela-visual-novel-demo; do
   cp "target/$TRIPLE/release/$game" "$OUT/$game-android"
   echo "[apk] staged $OUT/$game-android"
 done

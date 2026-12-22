@@ -1,0 +1,37 @@
+# lanela visual novel demo script
+# Speaker colors tint the name plate and the character portraits.
+color Mika 0xF28C3C
+color Ren 0x5AC85A
+
+label start
+show Mika
+The little cafe at the corner of the street is warm and quiet.
+Mika: Welcome in! First time here?
+choice "I'm new here." -> new | "I come every day." -> regular
+
+label new
+Mika: Then your first cup is on the house!
+add kindness 1
+goto menu
+
+label regular
+Mika: Back again, huh? The usual table?
+add kindness 1
+
+label menu
+show Ren
+Ren: Hey Mika, who is this?
+Mika: A new friend, I think.
+if kindness >= 2 goto warm
+Ren: Hmm. Mind the counter, then.
+goto end_path
+
+label warm
+Ren: Then pull up a chair. Friends get the corner seat.
+
+label end_path
+Mika: Stay as long as you like.
+hide Ren
+hide Mika
+The cafe door bell rings softly above the door.
+end

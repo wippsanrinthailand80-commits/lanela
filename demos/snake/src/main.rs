@@ -9,10 +9,10 @@
 
 use lanela_app::export::{ascii_preview, export_png};
 use lanela_app::runner::{Runner, RunnerConfig};
-use lanela_audio::Sfx;
+use lanela_audio::{AudioBuffer, Sfx};
 use lanela_core::app::{AppContext, Game};
 use lanela_core::input::{Input, Key, KeyEvent, KeyKind};
-use lanela_math::{Color, Rect};
+use lanela_math::{Color, Rect, Vec2};
 use lanela_render::framebuffer::Framebuffer;
 use lanela_render::raster;
 use lanela_ui::canvas::UiCanvas;
@@ -44,6 +44,10 @@ struct Snake {
     /// Headless autopilot: Space-like auto behaviors (restart) stay manual,
     /// but P/Esc handling is identical; autopilot only injects steering.
     auto: bool,
+    /// Pre-rendered eat blip, played through the buffer-voice path.
+    eat_buffer: AudioBuffer,
+    /// Last analog-stick deflection from the UI (touch/mouse steering).
+    stick: Vec2,
 }
 
 impl Snake {
@@ -59,6 +63,11 @@ impl Snake {
             step_timer: 0.0,
             rng: 0x2545_F491,
             auto,
+            eat_buffer: AudioBuffer::from_sfx(
+                &Sfx::tone(660.0, 0.08).with_volume(0.25).with_slide(990.0),
+                44_100,
+            ),
+            stick: Vec2::ZERO,
         };
         s.spawn_food();
         s
@@ -203,7 +212,7 @@ impl Game for Snake {
             self.step_timer -= self.step_interval();
             let was_playing = self.state == State::Playing;
             if self.step() {
-                ctx.audio.play(Sfx::tone(660.0, 0.08).with_volume(0.25).with_slide(990.0));
+                ctx.audio.play_buffer(&self.eat_buffer, 1.0, false);
             }
             if was_playing && self.state == State::GameOver {
                 ctx.audio.play(Sfx::tone(220.0, 0.35).with_volume(0.3).with_slide(55.0));
@@ -278,6 +287,22 @@ impl Game for Snake {
             State::GameOver => "GAME OVER - SPACE TO RESTART",
         };
         ui.label(4, Rect::from_x_y_w_h(16.0, 48.0, 200.0, 16.0), status);
+
+        // Virtual analog stick (touch/mouse): deflecting past half-way
+        // steers along the dominant axis, like a thumbstick in 2D games.
+        let stick_rect = Rect::from_x_y_w_h(WIDTH as f32 - 92.0, HEIGHT as f32 - 92.0, 80.0, 80.0);
+        let v = ui.analog_stick(20, stick_rect, self.stick);
+        self.stick = v;
+        if self.state == State::Playing && v.length() > 0.5 {
+            let dir = if v.x.abs() >= v.y.abs() {
+                (v.x.signum() as i32, 0)
+            } else {
+                (0, v.y.signum() as i32)
+            };
+            if dir != (-self.dir.0, -self.dir.1) {
+                self.next_dir = dir;
+            }
+        }
         if self.state == State::GameOver
             && ui.button(10, Rect::from_x_y_w_h(WIDTH as f32 / 2.0 - 50.0, HEIGHT as f32 / 2.0 + 8.0, 100.0, 24.0), "RESTART")
         {

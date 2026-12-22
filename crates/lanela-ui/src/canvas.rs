@@ -28,6 +28,34 @@ pub enum WidgetKind {
     Checkbox,
     Slider,
     TextInput,
+    /// Virtual analog stick; `value` is its current deflection in
+    /// `[-1, 1]` per axis (y down positive), drawn from the last computed
+    /// output of [`UiCanvas::analog_stick`].
+    AnalogStick { value: Vec2 },
+}
+
+/// Stick deflection for `pointer` inside the stick's `rect`: center-origin
+/// vector scaled by the stick radius, clamped to the unit circle, with a
+/// `deadzone` around the center reporting zero.
+pub fn analog_deadzone() -> f32 {
+    0.15
+}
+
+pub fn stick_vector(rect: Rect, pointer: Vec2) -> Vec2 {
+    let radius = (rect.width().min(rect.height())) * 0.5;
+    if radius <= 0.0 {
+        return Vec2::ZERO;
+    }
+    let offset = (pointer - rect.center()) / radius;
+    let len = offset.length();
+    if len < analog_deadzone() {
+        return Vec2::ZERO;
+    }
+    if len > 1.0 {
+        offset / len
+    } else {
+        offset
+    }
 }
 
 /// The UI canvas.
@@ -315,6 +343,40 @@ impl UiCanvas {
         changed
     }
 
+    /// Registers a virtual analog stick (touch/mouse joystick) inside
+    /// `rect` and returns its current deflection vector in `[-1, 1]` per
+    /// axis (y down). While the pointer is held down on the stick the
+    /// value tracks the pointer with a deadzone; on release it springs
+    /// back to zero. Pass the returned vector straight into gameplay
+    /// (or `ctx.input.set_analog(..)` next frame).
+    pub fn analog_stick(&mut self, id: u64, rect: Rect, value: Vec2) -> Vec2 {
+        let mut state = WidgetState::Normal;
+        if self.active_id == Some(id) {
+            state = WidgetState::Pressed;
+        } else if self.hovered_id == Some(id) {
+            state = WidgetState::Hovered;
+        }
+
+        let out = if self.pointer_down && self.active_id == Some(id) {
+            stick_vector(rect, self.pointer)
+        } else {
+            Vec2::ZERO
+        };
+        let _ = value; // deflection is pointer-derived; param kept for symmetry with slider()
+
+        self.widgets.push(WidgetNode {
+            id,
+            rect,
+            kind: WidgetKind::AnalogStick { value: out },
+            state,
+            disabled: false,
+            label: String::new(),
+        });
+
+        self.resolve_hover();
+        out
+    }
+
     /// Registers a text input. Returns `true` if the text changed this frame.
     pub fn text_input(&mut self, id: u64, rect: Rect, text: &str) -> bool {
         let mut state = WidgetState::Normal;
@@ -385,6 +447,51 @@ mod tests {
         });
         let events = canvas.take_events();
         assert!(events.iter().any(|e| matches!(e, UiEvent::ButtonPressed { id } if *id == 1)));
+    }
+
+    #[test]
+    fn analog_stick_tracks_drag_clamps_and_springs_back() {
+        let rect = Rect::from_x_y_w_h(0.0, 0.0, 100.0, 100.0);
+        let mut canvas = UiCanvas::new();
+
+        // Frame 1: register so hover resolves, then press at the right rim.
+        canvas.begin_frame();
+        canvas.set_pointer(Vec2::new(100.0, 50.0));
+        let _ = canvas.analog_stick(7, rect, Vec2::ZERO);
+        canvas.pointer_event(PointerEvent {
+            kind: PointerKind::Pressed,
+            position: Vec2::new(100.0, 50.0),
+            button: 0,
+        });
+
+        // Frame 2: dragging beyond the rim clamps to magnitude 1.
+        canvas.begin_frame();
+        canvas.pointer_event(PointerEvent {
+            kind: PointerKind::Moved,
+            position: Vec2::new(200.0, 50.0),
+            button: 0,
+        });
+        let v = canvas.analog_stick(7, rect, Vec2::ZERO);
+        assert!((v.x - 1.0).abs() < 1e-6 && v.y.abs() < 1e-6, "clamped right: {v:?}");
+
+        // Deadzone: a nudge near the center reads zero.
+        canvas.pointer_event(PointerEvent {
+            kind: PointerKind::Moved,
+            position: Vec2::new(52.0, 50.0),
+            button: 0,
+        });
+        let v = canvas.analog_stick(7, rect, Vec2::ZERO);
+        assert_eq!(v, Vec2::ZERO);
+
+        // Release springs back to zero and stays there next frame.
+        canvas.pointer_event(PointerEvent {
+            kind: PointerKind::Released,
+            position: Vec2::new(52.0, 50.0),
+            button: 0,
+        });
+        canvas.begin_frame();
+        let v = canvas.analog_stick(7, rect, Vec2::new(0.5, 0.0));
+        assert_eq!(v, Vec2::ZERO);
     }
 
     #[test]

@@ -42,7 +42,33 @@ fn draw_widget(fb: &mut Framebuffer, w: &WidgetNode, theme: &Theme) {
         crate::canvas::WidgetKind::TextInput => {
             draw_text_input(fb, w.rect, &w.label, colors, w.state);
         }
+        crate::canvas::WidgetKind::AnalogStick { value } => {
+            draw_analog_stick(fb, w.rect, value, colors);
+        }
     }
+}
+
+fn draw_analog_stick(fb: &mut Framebuffer, rect: Rect, value: Vec2, colors: StateColors) {
+    let center = rect.center();
+    let radius = (rect.width().min(rect.height()) * 0.5).max(1.0);
+    let (cx, cy, r) = (center.x as i32, center.y as i32, radius as i32);
+    // Base: border ring with a darkened face inside.
+    raster::fill_circle(fb, cx, cy, r, colors.border);
+    if r > 2 {
+        raster::fill_circle(fb, cx, cy, r - 2, colors.background.scale_rgb(0.7));
+    }
+    // Direction ticks (right/left/up/down dots at the rim).
+    let tick_r = (r - 5).max(1);
+    for (dx, dy) in [(1.0f32, 0.0f32), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
+        raster::fill_circle(fb, cx + (dx * tick_r as f32) as i32, cy + (dy * tick_r as f32) as i32, 1, colors.border);
+    }
+    // Knob: offset by the deflection, travel limited to radius - knob_r.
+    let knob_r = (radius * 0.38).max(3.0) as i32;
+    let travel = (radius - knob_r as f32).max(0.0);
+    let kx = cx + (value.x.clamp(-1.0, 1.0) * travel) as i32;
+    let ky = cy + (value.y.clamp(-1.0, 1.0) * travel) as i32;
+    raster::fill_circle(fb, kx, ky, knob_r, colors.text);
+    raster::fill_circle(fb, kx - knob_r / 3, ky - knob_r / 3, (knob_r / 3).max(1), Color::WHITE);
 }
 
 fn draw_panel(fb: &mut Framebuffer, rect: Rect, colors: StateColors) {

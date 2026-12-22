@@ -93,7 +93,7 @@ pub mod windowed {
     use std::time::Instant;
     use winit::application::ApplicationHandler;
     use winit::dpi::LogicalSize;
-    use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
+    use winit::event::{ElementState, MouseButton, MouseScrollDelta, TouchPhase, WindowEvent};
     use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
     use winit::keyboard::{KeyCode, PhysicalKey};
     use winit::window::{Window, WindowId};
@@ -318,6 +318,31 @@ pub mod windowed {
                 }
                 WindowEvent::MouseInput { state, button, .. } => {
                     self.handle_mouse_button(state, button);
+                }
+                // Touch (mobile): map onto the same pointer events as the
+                // mouse so widgets like the analog stick work identically.
+                WindowEvent::Touch(touch) => {
+                    self.cursor = Vec2::new(touch.location.x as f32, touch.location.y as f32);
+                    let position = self.cursor;
+                    let (core_kind, ui_kind) = match touch.phase {
+                        TouchPhase::Started => {
+                            (CorePointerKind::Pressed, UiPointerKind::Pressed)
+                        }
+                        TouchPhase::Moved => (CorePointerKind::Moved, UiPointerKind::Moved),
+                        TouchPhase::Ended | TouchPhase::Cancelled => {
+                            (CorePointerKind::Released, UiPointerKind::Released)
+                        }
+                    };
+                    self.runner.input_mut().pointer_event(CorePointerEvent {
+                        kind: core_kind,
+                        position,
+                        button: 0,
+                    });
+                    self.runner.ui_mut().pointer_event(UiPointerEvent {
+                        kind: ui_kind,
+                        position,
+                        button: 0,
+                    });
                 }
                 WindowEvent::MouseWheel { delta, .. } => {
                     let scroll = match delta {

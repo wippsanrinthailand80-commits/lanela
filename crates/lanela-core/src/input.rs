@@ -205,6 +205,11 @@ pub struct Input {
     pub buttons_just_released: HashSet<u32>,
     /// Scroll delta this frame.
     pub scroll: Vec2,
+    /// Analog vector (e.g. virtual joystick / gamepad stick) in
+    /// `[-1, 1]` per axis, screen-space (y down positive). Set by the
+    /// platform layer or a UI analog-stick widget; read via
+    /// [`move_vector`](Self::move_vector) together with the keys.
+    pub analog: Vec2,
 }
 
 impl Input {
@@ -283,6 +288,37 @@ impl Input {
     pub fn set_scroll(&mut self, delta: Vec2) {
         self.scroll = delta;
     }
+
+    /// Sets the analog vector, clamped to the unit circle.
+    pub fn set_analog(&mut self, value: Vec2) {
+        let len = value.length();
+        self.analog = if len > 1.0 { value / len } else { value };
+    }
+
+    /// Combined movement vector in `[-1, 1]` per axis (length ≤ 1):
+    /// WASD/arrow keys plus the analog stick. This is the value 2D games
+    /// should drive movement from — keyboard on desktop, stick on touch.
+    pub fn move_vector(&self) -> Vec2 {
+        let mut v = self.analog;
+        if self.key(Key::Left) || self.key(Key::A) {
+            v.x -= 1.0;
+        }
+        if self.key(Key::Right) || self.key(Key::D) {
+            v.x += 1.0;
+        }
+        if self.key(Key::Up) || self.key(Key::W) {
+            v.y -= 1.0;
+        }
+        if self.key(Key::Down) || self.key(Key::S) {
+            v.y += 1.0;
+        }
+        let len = v.length();
+        if len > 1.0 {
+            v / len
+        } else {
+            v
+        }
+    }
 }
 
 /// A simple action mapping for games (input -> named actions).
@@ -355,6 +391,22 @@ mod tests {
         });
         assert!(amap.pressed(&input, "jump"));
         assert!(amap.held(&input, "jump"));
+    }
+
+    #[test]
+    fn move_vector_merges_keys_and_analog() {
+        let mut input = Input::new();
+        assert_eq!(input.move_vector(), Vec2::ZERO);
+
+        input.key_event(KeyEvent { kind: KeyKind::Down, key: Key::Right, character: None });
+        input.key_event(KeyEvent { kind: KeyKind::Down, key: Key::Down, character: None });
+        let v = input.move_vector();
+        assert!((v.length() - 1.0).abs() < 1e-6, "diagonal normalized: {v:?}");
+        assert!(v.x > 0.0 && v.y > 0.0);
+
+        // Analog is clamped to the unit circle on the way in.
+        input.set_analog(Vec2::new(3.0, 4.0));
+        assert!((input.analog.length() - 1.0).abs() < 1e-6);
     }
 
     #[test]

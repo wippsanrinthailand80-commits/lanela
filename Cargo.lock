@@ -666,6 +666,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "lanela-dialog"
+version = "0.1.0"
+dependencies = [
+ "lanela-math",
+ "lanela-ui",
+]
+
+[[package]]
 name = "lanela-math"
 version = "0.1.0"
 
@@ -720,6 +728,18 @@ version = "0.1.0"
 dependencies = [
  "lanela-math",
  "lanela-render",
+]
+
+[[package]]
+name = "lanela-visual-novel-demo"
+version = "0.1.0"
+dependencies = [
+ "lanela-app",
+ "lanela-core",
+ "lanela-dialog",
+ "lanela-math",
+ "lanela-render",
+ "lanela-ui",
 ]
 
 [[package]]

@@ -8,7 +8,9 @@
 //! - [`Envelope`] — ADSR amplitude shaping
 //! - [`Sfx`] — a one-shot effect (oscillator + envelope + optional pitch slide)
 //! - [`AudioContext`] — schedules voices on a playhead and renders mixed PCM
-//! - [`wav`] — mono 16-bit WAV encoding
+//! - [`AudioBuffer`] — a decoded clip (WAV file/bytes, or a rendered `Sfx`)
+//!   played once or looped (music) through the mixer, with stop/position
+//! - [`wav`] — mono 16-bit WAV encoding and 8/16/24-bit PCM + float decoding
 //!
 //! ```
 //! use lanela_audio::{AudioContext, Sfx, Waveform};
@@ -23,13 +25,16 @@
 //! assert_eq!(pcm.len(), 735);
 //! ```
 
+pub mod buffer;
 pub mod envelope;
 pub mod mixer;
 pub mod sfx;
 pub mod waveform;
 pub mod wav;
 
+pub use buffer::{AudioBuffer, AudioLoadError};
 pub use envelope::Envelope;
 pub use mixer::AudioContext;
 pub use sfx::Sfx;
 pub use waveform::Waveform;
+pub use wav::{decode_wav, WavData, WavError};

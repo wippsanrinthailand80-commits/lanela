@@ -16,6 +16,7 @@ lanela-3d = { path = "crates/lanela-3d" }
 lanela-ui = { path = "crates/lanela-ui" }
 lanela-scene = { path = "crates/lanela-scene" }
 lanela-audio = { path = "crates/lanela-audio" }
+lanela-dialog = { path = "crates/lanela-dialog" }
 lanela-app = { path = "crates/lanela-app" }
 png = "0.17"
 

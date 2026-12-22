@@ -14,10 +14,11 @@ headless environments with no GPU or display server.
 | `lanela-core` | Game loop contract, time, input, entities/components, cameras, scenes |
 | `lanela-render` | Framebuffer, textures (PNG loading), 2D raster primitives, z-buffered 3D triangle renderer |
 | `lanela-2d` | Camera, sprites, text, tilemaps |
-| `lanela-3d` | Camera, meshes (cube/sphere), materials, lights |
-| `lanela-ui` | Canvas, widgets (button/checkbox/slider/text input), theming, layout, bitmap font |
+| `lanela-3d` | Camera, meshes (cube/sphere/cylinder/cone/plane, mesh builder, OBJ import), materials, lights |
+| `lanela-ui` | Canvas, widgets (button/checkbox/slider/text input/analog stick), theming, layout, bitmap font |
+| `lanela-dialog` | Visual-novel dialogue runtime: `.dlg` scripts, typewriter, choices/vars, backlog, dialog-box UI |
 | `lanela-scene` | `.lnl` scene file parser and writer |
-| `lanela-audio` | Software synth, mixer and WAV export |
+| `lanela-audio` | Software synth, WAV encode/decode, sample buffers, mixer with looping voices |
 | `lanela-app` | Runner, headless window + PNG export + ASCII preview |
 | `lanela-capi` | C ABI (`extern "C"`) + `include/lanela.h` for C++ |
 
@@ -52,7 +53,7 @@ The demos write frames to `out/2d/` and `out/3d/`.
 
 ## Games
 
-Five playable games/demos ship in `demos/`:
+Six playable games/demos ship in `demos/`:
 
 | Game | Package | What it shows |
 |---|---|---|
@@ -61,17 +62,28 @@ Five playable games/demos ship in `demos/`:
 | Scene demo | `lanela-scene-demo` | A `.lnl` level animated at runtime, with synthesized audio |
 | Snake | `lanela-snake-demo` | Grid snake: arrows/WASD, `P` pause, `Space` restart |
 | Breakout | `lanela-breakout-demo` | Bricks from a `.lnl` level: mouse/arrows, `Space` launch, `P` pause |
+| Visual novel | `lanela-visual-novel-demo` | 2D dialogue scene from a `.dlg` script: `Space`/click advance, `1`-`3` choices, `B` backlog |
 
 Snake and Breakout are fully playable in a window on desktop:
 
 ```bash
 LANELA_WINDOWED=1 cargo run -p lanela-snake-demo --features windowed
 LANELA_WINDOWED=1 cargo run -p lanela-breakout-demo --features windowed
+LANELA_WINDOWED=1 cargo run -p lanela-visual-novel-demo --features windowed
 ```
 
 Without `--features windowed` (or without `LANELA_WINDOWED=1`) they run
 headless in autopilot and export PNG frames to `out/snake/` / `out/breakout/`,
 which is how they're exercised in CI-less environments.
+
+Engine pieces behind the games: dialogue scripts (`lanela-dialog`: labels,
+choices, vars, stage portraits, backlog), a virtual analog-stick widget
+(`UiCanvas::analog_stick`, deadzone + spring-back; touch forwarded in the
+windowed backend) plus `Input::analog`/`move_vector()` for 2D movement,
+3D models built in code (`Mesh::cylinder/cone/plane`, `compute_normals`) or
+imported from OBJ files (`Mesh::load_obj`/`parse_obj`), and audio clips
+loaded from WAV (`AudioBuffer::load_wav`) played/looped through the mixer
+(`play_buffer`/`stop_voice`).
 
 Build every game for every platform in one go:
 
