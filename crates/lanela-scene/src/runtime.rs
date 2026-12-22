@@ -40,6 +40,7 @@ use lanela_core::scene::Scene;
 use lanela_math::{Color, Mat4, Vec2, Vec3};
 use lanela_render::framebuffer::Framebuffer;
 use lanela_render::mesh3d::{draw_mesh, ZBuffer};
+use lanela_render::texture::Texture;
 use std::collections::HashMap;
 use std::fmt;
 use std::path::Path;
@@ -76,12 +77,14 @@ impl From<ParseError> for SceneLoadError {
     }
 }
 
-/// A registry of the sprites, meshes and materials that scene objects refer
-/// to by id. Games populate it once; [`draw_2d`] / [`draw_3d`] resolve ids
-/// through it.
+/// A registry of the sprites, meshes, materials and textures that scene
+/// objects refer to by id. Games populate it once; [`draw_2d`] / [`draw_3d`]
+/// resolve ids through it. A sprite with a registered texture is drawn
+/// textured; without one it falls back to a solid tinted quad.
 #[derive(Clone, Debug, Default)]
 pub struct SceneAssets {
     sprites: HashMap<u64, Sprite>,
+    textures: HashMap<u64, Texture>,
     meshes: HashMap<u64, Mesh>,
     materials: HashMap<u64, Material>,
 }
@@ -97,6 +100,16 @@ impl SceneAssets {
 
     pub fn sprite(&self, id: u64) -> Option<&Sprite> {
         self.sprites.get(&id)
+    }
+
+    /// Registers the texture drawn for sprite `id` (the same id used with
+    /// [`add_sprite`](Self::add_sprite) and in `.lnl` `sprite` fields).
+    pub fn add_texture(&mut self, sprite_id: u64, texture: Texture) {
+        self.textures.insert(sprite_id, texture);
+    }
+
+    pub fn texture(&self, sprite_id: u64) -> Option<&Texture> {
+        self.textures.get(&sprite_id)
     }
 
     pub fn add_mesh(&mut self, id: u64, mesh: Mesh) {
@@ -254,7 +267,13 @@ pub fn draw_2d(
         inst.rotation = go.rotation.z;
         inst.scale = Vec2::new(go.scale.x, go.scale.y);
         inst.tint = sprite_ref.tint;
-        sprite::draw_instance(fb, cam, &inst, default_color);
+        // A registered texture is sampled across the sprite's quad (honoring
+        // its UV rect and flips); otherwise the sprite is a solid tint.
+        if let Some(texture) = assets.texture(sprite_ref.sprite_id) {
+            sprite::draw_instance_textured(fb, cam, &inst, texture, default_color);
+        } else {
+            sprite::draw_instance(fb, cam, &inst, default_color);
+        }
     }
 }
 
@@ -389,6 +408,35 @@ object "Hidden" {
         draw_2d(&mut fb, &cam, &loaded, &assets, Color::WHITE);
         // Player at world (100,50) -> screen (500, 350) with 16x16 placeholder.
         assert_eq!(fb.get_pixel(500, 350).unwrap().a, 1.0);
+    }
+
+    #[test]
+    fn draw_2d_samples_registered_texture() {
+        let mut assets = SceneAssets::new();
+        assets.add_sprite(
+            1,
+            Sprite { id: 1, size: Vec2::splat(10.0), pivot: Vec2::splat(0.5), uv: Rect::ZERO },
+        );
+        // 2x1 texture: red left, blue right. No scene color -> white tint.
+        assets.add_texture(
+            1,
+            Texture::from_pixels(2, 1, vec![Color::RED, Color::BLUE]).unwrap(),
+        );
+
+        let loaded = LoadedScene::load_str(
+            r#"scene "T" object "P" { position 100 50 0 sprite 1 visible true }"#,
+        )
+        .unwrap();
+        let mut cam = Camera2D::new();
+        cam.viewport_width = 200.0;
+        cam.viewport_height = 200.0;
+        cam.position = Vec2::new(100.0, 50.0);
+
+        let mut fb = Framebuffer::new(200, 200);
+        draw_2d(&mut fb, &cam, &loaded, &assets, Color::WHITE);
+        // Player at screen (100,100), 10x10 sprite: texel halves split at x=100.
+        assert_eq!(fb.get_pixel(97, 100), Some(Color::RED));
+        assert_eq!(fb.get_pixel(103, 100), Some(Color::BLUE));
     }
 
     #[test]

@@ -1,6 +1,7 @@
 //! Software rasterizer: lines, circles, filled rectangles and textured quads.
 
 use crate::framebuffer::Framebuffer;
+use crate::texture::Texture;
 use lanela_math::{Color, Vec2};
 
 /// Draws a horizontal line.
@@ -116,6 +117,68 @@ pub fn fill_quad(fb: &mut Framebuffer, corners: [Vec2; 4], color: Color) {
     }
 }
 
+/// Fills a quadrilateral by sampling a texture.
+///
+/// `corners` and `uvs` are in the same order (top-left, top-right,
+/// bottom-right, bottom-left for a sprite quad). The quad is treated as a
+/// parallelogram spanned by its top and left edges, so every pixel's
+/// position along those edges gives its texture coordinates directly —
+/// rotated and scaled sprites therefore sample correctly. Texel colors are
+/// modulated by `modulate` and blended with alpha like [`fill_quad`].
+/// Flipping an image is just a matter of swapping UV corners.
+pub fn fill_quad_textured(
+    fb: &mut Framebuffer,
+    corners: [Vec2; 4],
+    uvs: [Vec2; 4],
+    texture: &Texture,
+    modulate: Color,
+) {
+    let mut min_x = f32::MAX;
+    let mut min_y = f32::MAX;
+    let mut max_x = f32::MIN;
+    let mut max_y = f32::MIN;
+    for c in corners {
+        min_x = min_x.min(c.x);
+        min_y = min_y.min(c.y);
+        max_x = max_x.max(c.x);
+        max_y = max_y.max(c.y);
+    }
+    if max_x < 0.0 || max_y < 0.0 || min_x >= fb.width as f32 || min_y >= fb.height as f32 {
+        return;
+    }
+    let x0 = (min_x.floor().max(0.0)) as u32;
+    let x1 = (max_x.ceil().min(fb.width as f32 - 1.0)) as u32;
+    let y0 = (min_y.floor().max(0.0)) as u32;
+    let y1 = (max_y.ceil().min(fb.height as f32 - 1.0)) as u32;
+
+    let origin = corners[0];
+    let edge_u = corners[1] - origin; // top edge, left -> right
+    let edge_v = corners[3] - origin; // left edge, top -> bottom
+    let det = edge_u.x * edge_v.y - edge_u.y * edge_v.x;
+    if det.abs() < 1e-6 {
+        return; // degenerate quad
+    }
+
+    for y in y0..=y1 {
+        for x in x0..=x1 {
+            let rel = Vec2::new(x as f32 + 0.5, y as f32 + 0.5) - origin;
+            // Solve rel = s*edge_u + t*edge_v (Cramer's rule).
+            let s = (rel.x * edge_v.y - rel.y * edge_v.x) / det;
+            let t = (edge_u.x * rel.y - edge_u.y * rel.x) / det;
+            if !(-1e-4..=1.0 + 1e-4).contains(&s) || !(-1e-4..=1.0 + 1e-4).contains(&t) {
+                continue;
+            }
+            let (s, t) = (s.clamp(0.0, 1.0), t.clamp(0.0, 1.0));
+            let uv = uvs[0] * ((1.0 - s) * (1.0 - t))
+                + uvs[1] * (s * (1.0 - t))
+                + uvs[2] * (s * t)
+                + uvs[3] * ((1.0 - s) * t);
+            let color = texture.sample(uv.x, uv.y).modulate(modulate);
+            fb.set_pixel(x, y, color);
+        }
+    }
+}
+
 /// Convexity test: the point must be on the same side of every edge.
 fn point_in_quad(corners: &[Vec2; 4], px: f32, py: f32) -> bool {
     let mut saw_positive = false;
@@ -205,6 +268,57 @@ mod tests {
         assert_eq!(fb.get_pixel(16, 16), Some(Color::MAGENTA));
         assert_eq!(fb.get_pixel(1, 1), Some(Color::TRANSPARENT));
         assert_eq!(fb.get_pixel(30, 30), Some(Color::TRANSPARENT));
+    }
+
+    #[test]
+    fn textured_quad_samples_both_halves() {
+        use crate::texture::Texture;
+        // 2x1 texture: red texel left, blue texel right.
+        let tex = Texture::from_pixels(2, 1, vec![Color::RED, Color::BLUE]).unwrap();
+        let mut fb = Framebuffer::new(8, 4);
+        let corners = [
+            Vec2::new(0.0, 0.0),
+            Vec2::new(8.0, 0.0),
+            Vec2::new(8.0, 4.0),
+            Vec2::new(0.0, 4.0),
+        ];
+        let uvs = [
+            Vec2::new(0.0, 0.0),
+            Vec2::new(1.0, 0.0),
+            Vec2::new(1.0, 1.0),
+            Vec2::new(0.0, 1.0),
+        ];
+        fill_quad_textured(&mut fb, corners, uvs, &tex, Color::WHITE);
+        assert_eq!(fb.get_pixel(1, 2), Some(Color::RED));
+        assert_eq!(fb.get_pixel(6, 2), Some(Color::BLUE));
+
+        // Swapping the U corners flips the image.
+        let flipped = [uvs[1], uvs[0], uvs[3], uvs[2]];
+        fb.clear(Color::TRANSPARENT);
+        fill_quad_textured(&mut fb, corners, flipped, &tex, Color::WHITE);
+        assert_eq!(fb.get_pixel(1, 2), Some(Color::BLUE));
+        assert_eq!(fb.get_pixel(6, 2), Some(Color::RED));
+    }
+
+    #[test]
+    fn textured_quad_modulates_tint() {
+        use crate::texture::Texture;
+        let tex = Texture::solid(1, 1, Color::WHITE);
+        let mut fb = Framebuffer::new(4, 4);
+        let corners = [
+            Vec2::new(0.0, 0.0),
+            Vec2::new(4.0, 0.0),
+            Vec2::new(4.0, 4.0),
+            Vec2::new(0.0, 4.0),
+        ];
+        let uvs = [
+            Vec2::new(0.0, 0.0),
+            Vec2::new(1.0, 0.0),
+            Vec2::new(1.0, 1.0),
+            Vec2::new(0.0, 1.0),
+        ];
+        fill_quad_textured(&mut fb, corners, uvs, &tex, Color::rgb(0.5, 0.25, 1.0));
+        assert_eq!(fb.get_pixel(2, 2), Some(Color::rgb(0.5, 0.25, 1.0)));
     }
 
     #[test]

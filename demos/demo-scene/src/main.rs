@@ -11,11 +11,26 @@ use lanela_core::app::{AppContext, Game};
 use lanela_math::{Color, Rect, Vec2};
 use lanela_render::framebuffer::Framebuffer;
 use lanela_render::raster;
+use lanela_render::texture::Texture;
 use lanela_scene::runtime::{LoadedScene, SceneAssets};
 use lanela_ui::canvas::UiCanvas;
 
 /// A little C-major arpeggio for the background loop.
 const ARPEGGIO: [f32; 4] = [523.25, 659.25, 783.99, 1046.5];
+
+/// Builds a texture by evaluating `pixel(x, y)` for every texel.
+///
+/// The demo textures are mostly bright luminance/detail, since the scene
+/// file's per-object `color` multiplies them as a tint.
+fn texture_from<F: Fn(u32, u32) -> Color>(width: u32, height: u32, pixel: F) -> Texture {
+    let mut tex = Texture::new(width, height);
+    for y in 0..height {
+        for x in 0..width {
+            tex.set_pixel(x, y, pixel(x, y));
+        }
+    }
+    tex
+}
 
 struct DemoScene {
     loaded: LoadedScene,
@@ -58,6 +73,74 @@ impl DemoScene {
                 pivot: Vec2::new(0.5, 1.0),
                 uv: Rect::ZERO,
             },
+        );
+
+        // Textures sampled by draw_2d for the sprites above (keyed by the
+        // same sprite ids). Tiles get a beveled checker; the per-object
+        // scene color tints them slate (floor) vs blue (platforms).
+        assets.add_texture(
+            1,
+            texture_from(16, 16, |x, y| {
+                let border = x == 0 || y == 0 || x == 15 || y == 15;
+                if border {
+                    Color::rgb(0.92, 0.92, 0.97)
+                } else if ((x / 4) + (y / 4)) % 2 == 0 {
+                    Color::rgb(0.62, 0.62, 0.68)
+                } else {
+                    Color::rgb(0.74, 0.74, 0.80)
+                }
+            }),
+        );
+        // Player: hair, face with eyes/mouth, white shirt (tinted cornflower
+        // by the scene color), pants and shoes.
+        assets.add_texture(
+            2,
+            texture_from(20, 24, |x, y| match y {
+                0..=1 => Color::rgb(0.42, 0.30, 0.22),
+                2..=9 => {
+                    if (x == 6 || x == 13) && y == 6 {
+                        Color::BLACK
+                    } else if y == 8 && (x == 9 || x == 10) {
+                        Color::rgb(0.25, 0.15, 0.12)
+                    } else {
+                        Color::rgb(1.0, 0.88, 0.75)
+                    }
+                }
+                10..=17 => Color::WHITE,
+                18..=21 => Color::rgb(0.45, 0.40, 0.55),
+                _ => Color::rgb(0.18, 0.14, 0.12),
+            }),
+        );
+        // Gem: a diamond with transparent corners and a bright top facet.
+        assets.add_texture(
+            3,
+            texture_from(12, 12, |x, y| {
+                let dx = (x as f32 - 5.5).abs();
+                let dy = (y as f32 - 5.5).abs();
+                if dx + dy > 5.0 {
+                    Color::TRANSPARENT
+                } else if (x == 4 || x == 5) && y == 3 {
+                    Color::WHITE
+                } else if y < 4 {
+                    Color::rgb(0.85, 1.0, 1.0)
+                } else if y < 8 {
+                    Color::rgb(0.45, 0.95, 0.95)
+                } else {
+                    Color::rgb(0.20, 0.80, 0.85)
+                }
+            }),
+        );
+        // Torch: a flame over a stick, transparent elsewhere.
+        assets.add_texture(
+            4,
+            texture_from(8, 16, |x, y| match y {
+                0..=1 if x == 3 || x == 4 => Color::rgb(1.0, 0.55, 0.15),
+                2..=4 if x == 3 || x == 4 => Color::rgb(1.0, 0.90, 0.40),
+                2..=6 if (2..=5).contains(&x) => Color::rgb(1.0, 0.55, 0.15),
+                7 if (2..=5).contains(&x) => Color::rgb(0.30, 0.20, 0.12),
+                8.. if x == 3 || x == 4 => Color::rgb(0.48, 0.34, 0.20),
+                _ => Color::TRANSPARENT,
+            }),
         );
 
         Self {

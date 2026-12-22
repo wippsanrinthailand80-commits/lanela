@@ -2,7 +2,7 @@
 
 use crate::camera::Camera2D;
 use lanela_math::{Color, Rect, Vec2};
-use lanela_render::{framebuffer::Framebuffer, raster};
+use lanela_render::{framebuffer::Framebuffer, raster, texture::Texture};
 
 /// A reference to a sprite texture (identified by id in this software build).
 #[derive(Clone, Copy, Debug, Default)]
@@ -65,12 +65,40 @@ impl SpriteBatch {
     }
 }
 
+/// The UV coordinates of a sprite instance's four corners, in the same
+/// order as [`screen_corners`]: top-left, top-right, bottom-right,
+/// bottom-left.
+///
+/// The source rect is `sprite.uv`; a zero-sized rect means "the whole
+/// texture". `flip_x`/`flip_y` swap the rect's ends, mirroring the image.
+pub fn uv_corners(inst: &SpriteInstance) -> [Vec2; 4] {
+    let uv = inst.sprite.uv;
+    // A zero-sized UV rect is the historical "no sub-rect" sentinel used by
+    // existing sprites: sample the whole texture.
+    let (mut min, mut max) = if uv.width() <= 0.0 || uv.height() <= 0.0 {
+        (Vec2::ZERO, Vec2::ONE)
+    } else {
+        (uv.min, uv.max)
+    };
+    if inst.flip_x {
+        std::mem::swap(&mut min.x, &mut max.x);
+    }
+    if inst.flip_y {
+        std::mem::swap(&mut min.y, &mut max.y);
+    }
+    [
+        min,
+        Vec2::new(max.x, min.y),
+        max,
+        Vec2::new(min.x, max.y),
+    ]
+}
 /// Computes the four screen-space corners of a sprite instance.
 ///
 /// The sprite is placed at `instance.position`, rotated around its pivot and
-/// scaled; this engine has no texture sampler, so the quad is the sprite's
-/// footprint. Returns corners in order: top-left, top-right, bottom-right,
-/// bottom-left (before rotation).
+/// scaled. Returns corners in order: top-left, top-right, bottom-right,
+/// bottom-left (before rotation). [`draw_instance`] fills this quad with a
+/// solid color; [`draw_instance_textured`] samples a texture across it.
 pub fn screen_corners(cam: &Camera2D, inst: &SpriteInstance) -> [Vec2; 4] {
     let w = inst.sprite.size.x * inst.scale.x;
     let h = inst.sprite.size.y * inst.scale.y;
@@ -124,6 +152,35 @@ pub fn draw_batch(fb: &mut Framebuffer, cam: &Camera2D, batch: &SpriteBatch, col
     }
 }
 
+/// Draws one sprite instance sampling `texture` across its quad.
+///
+/// The sampled region is the sprite's UV rect (see [`uv_corners`]), so a
+/// texture atlas works: point `sprite.uv` at one cell. Texels are modulated
+/// by `color` and the instance tint, exactly like [`draw_instance`].
+pub fn draw_instance_textured(
+    fb: &mut Framebuffer,
+    cam: &Camera2D,
+    inst: &SpriteInstance,
+    texture: &Texture,
+    color: Color,
+) {
+    let corners = screen_corners(cam, inst);
+    raster::fill_quad_textured(fb, corners, uv_corners(inst), texture, color.modulate(inst.tint));
+}
+
+/// Draws every instance in a batch sampling one shared texture.
+pub fn draw_batch_textured(
+    fb: &mut Framebuffer,
+    cam: &Camera2D,
+    batch: &SpriteBatch,
+    texture: &Texture,
+    color: Color,
+) {
+    for inst in &batch.instances {
+        draw_instance_textured(fb, cam, inst, texture, color);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -169,6 +226,46 @@ mod tests {
         let max_y = corners.iter().map(|c| c.y).fold(f32::MIN, f32::max);
         assert!((max_x - min_x - 10.0).abs() < 1e-3);
         assert!((max_y - min_y - 20.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn textured_instance_samples_full_texture_for_zero_uv() {
+        // 2x1 texture reached through the Rect::ZERO "whole texture" rule.
+        let tex = Texture::from_pixels(2, 1, vec![Color::RED, Color::BLUE]).unwrap();
+        let mut fb = Framebuffer::new(64, 64);
+        let cam = centered_camera();
+        let mut inst = SpriteInstance::new(test_sprite());
+        inst.position = Vec2::new(50.0, 50.0);
+        draw_instance_textured(&mut fb, &cam, &inst, &tex, Color::WHITE);
+        // 10x10 sprite at screen 45..55: left half red, right half blue.
+        assert_eq!(fb.get_pixel(47, 50), Some(Color::RED));
+        assert_eq!(fb.get_pixel(53, 50), Some(Color::BLUE));
+    }
+
+    #[test]
+    fn textured_instance_honors_uv_subrect_and_flip() {
+        let tex = Texture::from_pixels(2, 1, vec![Color::RED, Color::BLUE]).unwrap();
+        let cam = centered_camera();
+
+        // UV rect on the right (blue) half only: the whole sprite is blue.
+        let mut fb = Framebuffer::new(64, 64);
+        let mut inst = SpriteInstance::new(Sprite {
+            uv: Rect::from_x_y_w_h(0.5, 0.0, 0.5, 1.0),
+            ..test_sprite()
+        });
+        inst.position = Vec2::new(50.0, 50.0);
+        draw_instance_textured(&mut fb, &cam, &inst, &tex, Color::WHITE);
+        assert_eq!(fb.get_pixel(47, 50), Some(Color::BLUE));
+        assert_eq!(fb.get_pixel(53, 50), Some(Color::BLUE));
+
+        // Flipping swaps the halves of the full texture.
+        let mut fb = Framebuffer::new(64, 64);
+        let mut inst = SpriteInstance::new(test_sprite());
+        inst.position = Vec2::new(50.0, 50.0);
+        inst.flip_x = true;
+        draw_instance_textured(&mut fb, &cam, &inst, &tex, Color::WHITE);
+        assert_eq!(fb.get_pixel(47, 50), Some(Color::BLUE));
+        assert_eq!(fb.get_pixel(53, 50), Some(Color::RED));
     }
 
     #[test]

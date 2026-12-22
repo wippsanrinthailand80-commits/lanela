@@ -12,11 +12,12 @@ headless environments with no GPU or display server.
 |-------|---------|
 | `lanela-math` | `Vec2/3/4`, `Mat3/4`, `Color`, `Rect`, `AABB`, scalar helpers |
 | `lanela-core` | Game loop contract, time, input, entities/components, cameras, scenes |
-| `lanela-render` | Framebuffer, 2D raster primitives, z-buffered 3D triangle renderer |
+| `lanela-render` | Framebuffer, textures (PNG loading), 2D raster primitives, z-buffered 3D triangle renderer |
 | `lanela-2d` | Camera, sprites, text, tilemaps |
 | `lanela-3d` | Camera, meshes (cube/sphere), materials, lights |
 | `lanela-ui` | Canvas, widgets (button/checkbox/slider/text input), theming, layout, bitmap font |
 | `lanela-scene` | `.lnl` scene file parser and writer |
+| `lanela-audio` | Software synth, mixer and WAV export |
 | `lanela-app` | Runner, headless window + PNG export + ASCII preview |
 | `lanela-capi` | C ABI (`extern "C"`) + `include/lanela.h` for C++ |
 
@@ -128,6 +129,11 @@ applications consume the engine without knowing Rust.
   perspective projection and a z-buffer. It supports meshes, transforms and
   simple directional/flat shading — no GPU required.
 - The UI is drawn into the same framebuffer with an embedded 5x7 bitmap font.
+- Sprites can sample real textures: load a PNG with
+  `Texture::load_png` (lanela-render) and register it per sprite id with
+  `SceneAssets::add_texture`; scene drawing then samples it honoring the
+  sprite's UV sub-rect and flips. Sprites without a texture still draw as
+  solid tinted quads.
 
 ## Platform support
 

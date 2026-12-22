@@ -660,6 +660,7 @@ name = "lanela-render"
 version = "0.1.0"
 dependencies = [
  "lanela-math",
+ "png",
 ]
 
 [[package]]

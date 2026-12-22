@@ -3,3 +3,4 @@
 pub mod framebuffer;
 pub mod mesh3d;
 pub mod raster;
+pub mod texture;
