@@ -28,10 +28,10 @@ renders in labels, buttons and dialogue boxes alike.
 |-------|---------|
 | `lanela-math` | `Vec2/3/4`, `Mat3/4`, `Color`, `Rect`, `AABB`, scalar helpers |
 | `lanela-core` | Game loop contract, time, input, entities/components, cameras, scenes |
-| `lanela-render` | Framebuffer, textures (PNG loading), 2D raster primitives, z-buffered 3D triangle renderer |
+| `lanela-render` | Framebuffer, textures (PNG loading), 2D raster primitives, z-buffered 3D triangle renderer, CPU ray tracing, FSR-style upscaling |
 | `lanela-2d` | Camera, sprites, text, tilemaps |
 | `lanela-3d` | Camera, meshes (cube/sphere/cylinder/cone/plane, mesh builder, OBJ import), materials, lights |
-| `lanela-ui` | Canvas, widgets (button/checkbox/slider/text input/analog stick), theming, layout, bitmap font |
+| `lanela-ui` | Canvas, widgets (button/checkbox/slider/text input/analog stick), theming, layout, bitmap fonts (Latin 5×7 + Thai 9×12) |
 | `lanela-dialog` | Visual-novel dialogue runtime: `.dlg` scripts, typewriter, choices/vars, backlog, dialog-box UI |
 | `lanela-scene` | `.lnl` scene file parser and writer |
 | `lanela-audio` | Software synth, WAV encode/decode, sample buffers, mixer with looping voices |
@@ -51,6 +51,11 @@ Prebuilt binaries are on the [v0.1.0 release](https://github.com/wippsanrinthail
 
 macOS/iOS builds are produced by `.github/workflows/build-apple.yml` on a macOS runner.
 
+> Note: the v0.1.0 assets above predate the newer games and features
+> (Snake, Breakout, Visual Novel, Ray Trace, textured sprites, Thai
+> font). For current binaries build from source with
+> `./scripts/build-games.sh` (see [Games](#games)).
+
 ## Quick start
 
 ```bash
@@ -60,12 +65,20 @@ cargo build
 # Run all tests
 cargo test --workspace
 
-# Run the demos (they export PNGs and print ASCII previews)
+# Run every game headless (autopilot; they export PNGs + ASCII previews)
 cargo run -p lanela-2d-demo
 cargo run -p lanela-3d-demo
+cargo run -p lanela-scene-demo
+cargo run -p lanela-snake-demo
+cargo run -p lanela-breakout-demo
+cargo run -p lanela-visual-novel-demo
+cargo run -p lanela-raytrace-demo
 ```
 
-The demos write frames to `out/2d/` and `out/3d/`.
+Games write frames under the relative `out/` directory of the current
+working directory (`out/2d/`, `out/3d/`, `out/scene/`, `out/snake/`,
+`out/breakout/`, `out/visual-novel/`, `out/raytrace/`) and print an
+error to stderr (exit 1) if a file cannot be written.
 
 ## Games
 
@@ -74,24 +87,27 @@ Seven playable games/demos ship in `demos/`:
 | Game | Package | What it shows |
 |---|---|---|
 | 2D demo | `lanela-2d-demo` | Bouncing ball, UI widgets (button/checkbox/slider/text) |
-| 3D demo | `lanela-3d-demo` | Software-z-buffered shaded cubes |
+| 3D demo | `lanela-3d-demo` | Built-in primitives (tower) + imported OBJ gem, z-buffered shading |
 | Scene demo | `lanela-scene-demo` | A `.lnl` level animated at runtime, with synthesized audio |
 | Snake | `lanela-snake-demo` | Grid snake: arrows/WASD, `P` pause, `Space` restart |
 | Breakout | `lanela-breakout-demo` | Bricks from a `.lnl` level: mouse/arrows, `Space` launch, `P` pause |
 | Visual novel | `lanela-visual-novel-demo` | 2D dialogue scene from a `.dlg` script: `Space`/click advance, `1`-`3` choices, `B` backlog |
 | Ray trace | `lanela-raytrace-demo` | CPU ray-traced chrome/matte spheres + imported OBJ gem, FSR-upscaled 160×100 → 480×300 |
 
-Snake and Breakout are fully playable in a window on desktop:
+Snake, Breakout, Visual Novel and Ray Trace are fully playable in a
+window on desktop:
 
 ```bash
 LANELA_WINDOWED=1 cargo run -p lanela-snake-demo --features windowed
 LANELA_WINDOWED=1 cargo run -p lanela-breakout-demo --features windowed
 LANELA_WINDOWED=1 cargo run -p lanela-visual-novel-demo --features windowed
+LANELA_WINDOWED=1 cargo run -p lanela-raytrace-demo --features windowed
 ```
 
 Without `--features windowed` (or without `LANELA_WINDOWED=1`) they run
-headless in autopilot and export PNG frames to `out/snake/` / `out/breakout/`,
-which is how they're exercised in CI-less environments.
+headless in autopilot (steering/advancing through the real input path)
+and export PNG frames under `out/`, which is how they're exercised in
+CI-less environments.
 
 Engine pieces behind the games: dialogue scripts (`lanela-dialog`: labels,
 choices, vars, stage portraits, backlog), a virtual analog-stick widget
@@ -183,8 +199,10 @@ clang++ examples/cpp_hello.cpp -Iinclude -Ltarget/release -llanela_capi \
 ./cpp_hello
 ```
 
-Include `include/lanela.h`. It exposes a plain `extern "C"` API plus an
-optional RAII `LanelaFramebuffer` wrapper class. See `examples/cpp_hello.cpp`.
+Include `include/lanela.h`. It exposes a plain `extern "C"` API plus
+optional RAII wrappers (`LanelaFramebuffer`, `LanelaScene`). See
+`examples/cpp_hello.cpp` and `examples/cpp_game.cpp` (game loop + scene +
+audio + upscaling controls via `lanela_game_set_upscale`).
 
 Rust remains the primary language for engine development; the C ABI lets C++
 applications consume the engine without knowing Rust.
@@ -195,7 +213,9 @@ applications consume the engine without knowing Rust.
 - The 3D renderer is a software rasterizer with barycentric triangles,
   perspective projection and a z-buffer. It supports meshes, transforms and
   simple directional/flat shading — no GPU required.
-- The UI is drawn into the same framebuffer with an embedded 5x7 bitmap font.
+- The UI is drawn into the same framebuffer with embedded bitmap fonts:
+  Latin 5×7 plus Thai 9×12 glyphs with combining-mark overlays (so Thai
+  labels, buttons and dialogue render correctly).
 - Sprites can sample real textures: load a PNG with
   `Texture::load_png` (lanela-render) and register it per sprite id with
   `SceneAssets::add_texture`; scene drawing then samples it honoring the
@@ -228,7 +248,7 @@ FSR-upscales to 480×300.
 |---|---|---|
 | Linux | ✅ native | `./scripts/package-linux.sh` → `dist/linux/*.deb` |
 | Windows | ✅ **real `.exe`/`.dll` built here** | `./scripts/build-windows.sh` → `dist/windows/*.exe` + `lanela_capi.dll` |
-| Android | ✅ **full APK built here** | `./scripts/build-android-apk.sh` → `dist/android/lanela-demo.apk` (signed) |
+| Android | ✅ **full APK built here** | `./scripts/build-android-apk.sh` → signed `dist/android/lanela-demo.apk` + arm64 binaries for every game |
 | macOS | ⚠️ Mac only | `.github/workflows/build-apple.yml` on `macos-latest`, or `./scripts/build-apple.sh` on a Mac |
 | iOS | ⚠️ Mac only | Same Apple workflow; requires Xcode + signing |
 
@@ -257,9 +277,11 @@ arm64 Android device with `adb install dist/android/lanela-demo.apk`.
 
 The optional `windowed` feature adds an interactive backend on top of
 `winit` + `softbuffer` — the software framebuffer is presented straight to the
-window, so no GPU is required. Keyboard, mouse and scroll events are translated
-into the engine's input and UI event types, and the framebuffer follows window
-resizes (including HiDPI physical sizes).
+window, so no GPU is required. Keyboard, mouse, touch and scroll events are
+translated into the engine's input and UI event types (touch drives the
+analog-stick widget on mobile), and the framebuffer follows window
+resizes (including HiDPI physical sizes). Games read input from
+`ctx.input` (held keys, this-frame presses, pointer, analog vector).
 
 ```bash
 cargo run -p lanela-app --features windowed --example windowed
@@ -290,8 +312,11 @@ engine is MIT as above.
 
 ## Status
 
-Core systems, demos, UI, `.lnl` scenes (parse/write/runtime/save-back) and
-the C ABI are implemented and covered by unit tests. The interactive window
+Core systems, all seven games/demos, UI (incl. analog stick and Thai
+glyphs), dialogue runtime, `.lnl` scenes (parse/write/runtime/save-back),
+textured sprites, OBJ import, audio clips with looping voices, FSR-style
+upscaling and CPU ray tracing, and the C ABI are implemented and covered
+by unit tests. The interactive window
 backend (winit + softbuffer) is implemented behind the `windowed` feature
 and its input/key mapping is covered by tests; the headless path remains
 the default and needs no display server. Note: the `windowed` feature

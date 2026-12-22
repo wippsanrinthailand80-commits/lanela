@@ -67,7 +67,15 @@ cargo build
 cargo test --workspace
 cargo run -p lanela-2d-demo
 cargo run -p lanela-3d-demo
+cargo run -p lanela-scene-demo
+cargo run -p lanela-snake-demo
+cargo run -p lanela-breakout-demo
+cargo run -p lanela-visual-novel-demo
+cargo run -p lanela-raytrace-demo
 ```
+
+เกมเขียนเฟรมลงไดเรกทอรี `out/` แบบสัมพัทธ์ของ working directory ปัจจุบัน
+และพิมพ์ error ออก stderr (exit 1) หากเขียนไฟล์ไม่สำเร็จ
 
 build ทุกเกมทุกแพลตฟอร์ม (Linux `.deb`, Windows `.exe`, Android APK, macOS/iOS ผ่านสคริปต์/workflow):
 
