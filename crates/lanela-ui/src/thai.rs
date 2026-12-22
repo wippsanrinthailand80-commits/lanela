@@ -11,8 +11,9 @@ use lanela_render::framebuffer::Framebuffer;
 pub const THAI_CELL_W: i32 = 9;
 /// Cursor advance per Thai base character.
 pub const THAI_ADVANCE: u32 = 10;
-/// Glyph cell height in pixels.
-pub const THAI_CELL_H: i32 = 12;
+/// Glyph cell height in pixels: rows 0-2 tone marks, 3-6 above-vowels,
+/// 7-14 consonant body, 15-17 below-vowels — layers never overlap.
+pub const THAI_CELL_H: i32 = 18;
 
 fn glyph_for(ch: char) -> Option<&'static crate::thai_glyphs::ThaiGlyph> {
     THAI_BASE.binary_search_by_key(&ch, |g| g.ch).ok().map(|i| &THAI_BASE[i])
@@ -43,15 +44,20 @@ pub fn draw_thai_base(fb: &mut Framebuffer, x: i32, y: i32, ch: char, color: Col
     true
 }
 
-/// Draws a combining mark over the base cell whose top-left is `(x, y)`:
-/// above-base marks sit in the top rows, below-base marks at the baseline.
+/// Draws a combining mark over the base cell whose top-left is `(x, y)`.
+/// Marks are layered so nothing collides with the consonant body
+/// (rows 7-14): tone marks bottom-align at row 2, above-vowels at
+/// row 6, below-vowels hang from row 15.
 /// Returns false if the character has no mark glyph.
 pub fn draw_thai_mark(fb: &mut Framebuffer, x: i32, y: i32, ch: char, color: Color) -> bool {
     let Some(m) = THAI_MARKS.iter().find(|m| m.ch == ch) else { return false };
     let h = m.rows.len() as i32;
     let mx = x + (THAI_CELL_W - m.width as i32) / 2;
-    // Above marks: bottom edge at row 3. Below marks: top edge at row 9.
-    let my = if m.above { y + 3 - h } else { y + 9 };
+    let my = match m.layer {
+        0 => y + 2 - h,  // tone layer, rows 0-2
+        1 => y + 6 - h,  // above-vowel layer, rows 3-6
+        _ => y + 15,     // below-vowel layer, rows 15-17
+    };
     for (row, mask) in m.rows.iter().enumerate() {
         for col in 0..m.width as i32 {
             if mask & (1u16 << (m.width - 1 - col as u32)) != 0 {

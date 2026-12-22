@@ -88,7 +88,7 @@ fn draw_label(fb: &mut Framebuffer, rect: Rect, text: &str, colors: StateColors)
     // 9x12 Thai glyphs (crate::thai). Thai combining marks overlay the
     // previous base cell instead of advancing the cursor.
     let y = (rect.min.y + (rect.height() - 7.0) * 0.5).round().max(0.0) as u32;
-    let thai_y = y as i32 - 2; // 12px Thai cells vs 7px Latin line
+    let thai_y = y as i32 - 6; // 18px Thai cells (body rows 7-14 align near the Latin line)
     let mut cursor_x = rect.min.x as u32;
     let mut base: Option<(u32, bool)> = None; // (cell x, was_thai)
     for ch in text.chars() {

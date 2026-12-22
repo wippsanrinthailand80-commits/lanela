@@ -18,7 +18,7 @@ has a Thai edition ([README.th.md](README.th.md)), and Thai text works
 end-to-end in `.lnl` scenes, dialogue scripts and the C ABI (UTF-8),
 including Thai names, tags and dialogue lines. The bundled UI font
 covers Latin A–Z / 0–9 (5×7) plus Thai consonants, spacing vowels,
-combining tone marks and Thai digits (9×12 glyphs generated from the
+combining tone marks and Thai digits (9×18 glyphs generated from the
 Loma font — see the font note in the License section), so Thai UI text
 renders in labels, buttons and dialogue boxes alike.
 
@@ -31,7 +31,7 @@ renders in labels, buttons and dialogue boxes alike.
 | `lanela-render` | Framebuffer, textures (PNG loading), 2D raster primitives, z-buffered 3D triangle renderer, CPU ray tracing, FSR-style upscaling |
 | `lanela-2d` | Camera, sprites, text, tilemaps |
 | `lanela-3d` | Camera, meshes (cube/sphere/cylinder/cone/plane, mesh builder, OBJ import), materials, lights |
-| `lanela-ui` | Canvas, widgets (button/checkbox/slider/text input/analog stick), theming, layout, bitmap fonts (Latin 5×7 + Thai 9×12) |
+| `lanela-ui` | Canvas, widgets (button/checkbox/slider/text input/analog stick), theming, layout, bitmap fonts (Latin 5×7 + Thai 9×18) |
 | `lanela-dialog` | Visual-novel dialogue runtime: `.dlg` scripts, typewriter, choices/vars, backlog, dialog-box UI |
 | `lanela-scene` | `.lnl` scene file parser and writer |
 | `lanela-audio` | Software synth, WAV encode/decode, sample buffers, mixer with looping voices |
@@ -214,7 +214,7 @@ applications consume the engine without knowing Rust.
   perspective projection and a z-buffer. It supports meshes, transforms and
   simple directional/flat shading — no GPU required.
 - The UI is drawn into the same framebuffer with embedded bitmap fonts:
-  Latin 5×7 plus Thai 9×12 glyphs with combining-mark overlays (so Thai
+  Latin 5×7 plus Thai 9×18 glyphs with combining-mark overlays (so Thai
   labels, buttons and dialogue render correctly).
 - Sprites can sample real textures: load a PNG with
   `Texture::load_png` (lanela-render) and register it per sprite id with

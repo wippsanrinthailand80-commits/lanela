@@ -92,18 +92,22 @@ pub fn draw_dialog_ui(dialog: &mut Dialog, ui: &mut UiCanvas, rect: Rect, id_bas
         ui.label(id_base + 2, plate, &speaker);
     }
 
-    // Typewriter text, wrapped to the box width (8 px per glyph).
+    // Typewriter text, wrapped to the box width. Thai lines need the
+    // taller 18px cell pitch (tone/above/body/below layers) and the
+    // wider 10px advance when wrapping.
     let text_top = inner.min.y + if speaker.is_empty() { 2.0 } else { 16.0 };
-    let chars_per_line = ((inner.width() / 8.0) as usize).max(1);
     let visible = dialog.visible_text().to_uppercase();
+    let has_thai = visible.chars().any(|c| ('\u{0E00}'..='\u{0E7F}').contains(&c));
+    let line_step = if has_thai { 18.0 } else { 12.0 };
+    let chars_per_line = (((inner.width() / if has_thai { 10.0 } else { 8.0 })) as usize).max(1);
     for (i, line) in wrap_text(&visible, chars_per_line).iter().enumerate() {
-        let y = text_top + i as f32 * 12.0;
-        if y + 10.0 > inner.max.y {
+        let y = text_top + i as f32 * line_step;
+        if y + line_step > inner.max.y + 4.0 {
             break;
         }
         let line_rect = Rect::from_pos_size(
             lanela_math::Vec2::new(inner.min.x, y),
-            lanela_math::Vec2::new(inner.width(), 12.0),
+            lanela_math::Vec2::new(inner.width(), line_step),
         );
         ui.label(id_base + 3 + i as u64, line_rect, line);
     }
