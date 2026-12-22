@@ -300,8 +300,7 @@ commercial projects.
 One requirement from the project: **anyone who modifies or redistributes
 Lanela must state in their README that their project is based on
 Lanela** — for example: “Based on Lanela
-(https://github.com/wippsanrinthailand80-commits/lanela)”. We plan to
-publish on Xbox, so keeping the provenance clear and traceable matters.
+(https://github.com/wippsanrinthailand80-commits/lanela)”.
 Please keep the MIT notice from this repository and add the
 based-on-Lanela statement to yours.
 
