@@ -280,18 +280,20 @@ fn main() {
         fixed_dt: 1.0 / 60.0,
         ..Default::default()
     };
-    let out_dir = std::path::PathBuf::from("/root/game-engine/out/scene");
-    let mut window = HeadlessWindow::new(DemoScene::new(loaded), config, out_dir);
+    let out_dir = std::path::PathBuf::from("out/scene");
+    let mut window = HeadlessWindow::new(DemoScene::new(loaded), config, out_dir.clone());
     window.run_frames(45);
-    window.export_last_frame("final.png").expect("export failed");
+    if let Err(e) = window.export_last_frame("final.png") {
+        eprintln!("[scene demo] ERROR: failed to write final.png: {e}");
+        std::process::exit(1);
+    }
 
-    let audio_path = std::path::Path::new("/root/game-engine/out/scene/audio.wav");
-    window
-        .runner()
-        .game()
-        .write_audio(audio_path)
-        .expect("audio export failed");
+    let audio_path = out_dir.join("audio.wav");
+    if let Err(e) = window.runner().game().write_audio(&audio_path) {
+        eprintln!("[scene demo] ERROR: failed to write {}: {e}", audio_path.display());
+        std::process::exit(1);
+    }
 
     println!("{}", ascii_preview(window.runner().fb(), 80, 30));
-    println!("[scene demo] wrote /root/game-engine/out/scene/final.png + audio.wav");
+    println!("[scene demo] wrote out/scene/final.png + audio.wav");
 }

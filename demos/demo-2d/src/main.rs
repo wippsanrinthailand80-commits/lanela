@@ -130,12 +130,15 @@ fn main() {
         fixed_dt: 1.0 / 60.0,
         ..Default::default()
     };
-    let out_dir = std::path::PathBuf::from("/root/game-engine/out/2d");
+    let out_dir = std::path::PathBuf::from("out/2d");
     let mut window = HeadlessWindow::new(Demo2D::new(), config, out_dir);
     window.run_frames(30);
-    window.export_last_frame("final.png").expect("export failed");
+    if let Err(e) = window.export_last_frame("final.png") {
+        eprintln!("[2D demo] ERROR: failed to write final.png: {e}");
+        std::process::exit(1);
+    }
 
     let runner: &Runner<Demo2D> = window.runner();
     println!("{}", ascii_preview(runner.fb(), 80, 30));
-    println!("[2D demo] wrote /root/game-engine/out/2d/final.png");
+    println!("[2D demo] wrote out/2d/final.png");
 }

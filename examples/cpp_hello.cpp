@@ -5,6 +5,8 @@
 
 #include "lanela.h"
 #include <cstdio>
+#include <filesystem>
+#include <system_error>
 
 int main() {
     std::printf("lanela version: %s\n", lanela_version());
@@ -16,7 +18,17 @@ int main() {
     fb.line(0, 0, 320, 200, 1.0f, 1.0f, 1.0f);
 
     fb.ascii(80, 25);
-    fb.save("/root/game-engine/out/cpp/hello.png");
+
+    std::error_code ec;
+    std::filesystem::create_directories("out/cpp", ec);
+    if (ec) {
+        std::fprintf(stderr, "[C++] ERROR: failed to create out/cpp: %s\n", ec.message().c_str());
+        return 1;
+    }
+    if (!fb.save("out/cpp/hello.png")) {
+        std::fprintf(stderr, "[C++] ERROR: failed to write out/cpp/hello.png\n");
+        return 1;
+    }
     std::printf("[C++] wrote out/cpp/hello.png\n");
     return 0;
 }

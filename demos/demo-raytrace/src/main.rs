@@ -122,16 +122,27 @@ fn main() {
         return;
     }
 
-    let out_dir = std::path::PathBuf::from("/root/game-engine/out/raytrace");
-    std::fs::create_dir_all(&out_dir).ok();
+    let out_dir = std::path::PathBuf::from("out/raytrace");
+    if let Err(e) = std::fs::create_dir_all(&out_dir) {
+        eprintln!("[raytrace] ERROR: failed to create {}: {e}", out_dir.display());
+        std::process::exit(1);
+    }
     let mut runner = Runner::new(DemoRaytrace::new(), config());
     for frame in 0..30u32 {
         runner.run_frame(1.0 / 60.0);
         if frame % 10 == 0 {
-            let _ = export_png(runner.fb(), &out_dir.join(format!("frame_{frame:06}.png")));
+            let frame_path = out_dir.join(format!("frame_{frame:06}.png"));
+            if let Err(e) = export_png(runner.fb(), &frame_path) {
+                eprintln!("[raytrace] ERROR: failed to write {}: {e}", frame_path.display());
+                std::process::exit(1);
+            }
         }
     }
-    let _ = export_png(runner.fb(), &out_dir.join("final.png"));
+    let final_path = out_dir.join("final.png");
+    if let Err(e) = export_png(runner.fb(), &final_path) {
+        eprintln!("[raytrace] ERROR: failed to write {}: {e}", final_path.display());
+        std::process::exit(1);
+    }
     println!("[raytrace] frames={}", runner.game().frames);
     println!("{}", ascii_preview(runner.fb(), 80, 30));
     println!("[raytrace] wrote {} (LANELA_WINDOWED=1 + --features windowed to view live)", out_dir.display());

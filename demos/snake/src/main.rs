@@ -339,8 +339,11 @@ fn main() {
 
     // Headless autopilot: steer through the real input path, exactly as a
     // player pressing arrow keys would.
-    let out_dir = std::path::PathBuf::from("/root/game-engine/out/snake");
-    std::fs::create_dir_all(&out_dir).ok();
+    let out_dir = std::path::PathBuf::from("out/snake");
+    if let Err(e) = std::fs::create_dir_all(&out_dir) {
+        eprintln!("[snake] ERROR: failed to create {}: {e}", out_dir.display());
+        std::process::exit(1);
+    }
     let mut runner = Runner::new(Snake::new(true), config());
     let dt = 1.0 / 60.0;
     for frame in 0..3600u32 {
@@ -353,14 +356,22 @@ fn main() {
         }
         runner.run_frame(dt);
         if frame % 30 == 0 {
-            let _ = export_png(runner.fb(), &out_dir.join(format!("frame_{frame:06}.png")));
+            let frame_path = out_dir.join(format!("frame_{frame:06}.png"));
+            if let Err(e) = export_png(runner.fb(), &frame_path) {
+                eprintln!("[snake] ERROR: failed to write {}: {e}", frame_path.display());
+                std::process::exit(1);
+            }
         }
         if runner.game().state == State::GameOver && frame > 60 {
             // One restart so the exported sequence shows a fresh run too.
             runner.game_mut().reset();
         }
     }
-    let _ = export_png(runner.fb(), &out_dir.join("final.png"));
+    let final_path = out_dir.join("final.png");
+    if let Err(e) = export_png(runner.fb(), &final_path) {
+        eprintln!("[snake] ERROR: failed to write {}: {e}", final_path.display());
+        std::process::exit(1);
+    }
     let game = runner.game();
     println!("[snake] final score {} best {} length {}", game.score, game.best.max(game.score), game.body.len());
     println!("{}", ascii_preview(runner.fb(), 80, 30));

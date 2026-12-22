@@ -110,12 +110,15 @@ fn main() {
         fixed_dt: 1.0 / 60.0,
         ..Default::default()
     };
-    let out_dir = std::path::PathBuf::from("/root/game-engine/out/3d");
+    let out_dir = std::path::PathBuf::from("out/3d");
     let mut window = HeadlessWindow::new(Demo3D::new(config.width, config.height), config, out_dir);
     window.run_frames(20);
-    window.export_last_frame("final.png").expect("export failed");
+    if let Err(e) = window.export_last_frame("final.png") {
+        eprintln!("[3D demo] ERROR: failed to write final.png: {e}");
+        std::process::exit(1);
+    }
 
     let runner: &Runner<Demo3D> = window.runner();
     println!("{}", ascii_preview(runner.fb(), 80, 40));
-    println!("[3D demo] wrote /root/game-engine/out/3d/final.png");
+    println!("[3D demo] wrote out/3d/final.png");
 }

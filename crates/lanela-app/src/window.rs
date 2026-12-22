@@ -10,6 +10,8 @@ pub struct HeadlessWindow<G: Game> {
     output_dir: std::path::PathBuf,
     frame_index: u64,
     export_every: u64,
+    /// Report an export failure once, not once per frame.
+    export_error_reported: bool,
 }
 
 impl<G: Game> HeadlessWindow<G> {
@@ -19,6 +21,18 @@ impl<G: Game> HeadlessWindow<G> {
             output_dir: output_dir.into(),
             frame_index: 0,
             export_every: 1,
+            export_error_reported: false,
+        }
+    }
+
+    fn try_export_frame(&mut self, path: &std::path::Path) {
+        match export::export_png(self.runner.fb(), path) {
+            Ok(()) => self.export_error_reported = false,
+            Err(e) if !self.export_error_reported => {
+                self.export_error_reported = true;
+                eprintln!("[lanela] ERROR: failed to write {}: {e}", path.display());
+            }
+            Err(_) => {}
         }
     }
 
@@ -36,13 +50,15 @@ impl<G: Game> HeadlessWindow<G> {
 
     /// Runs `frames` frames, exporting a PNG every `export_every` frames.
     pub fn run_frames(&mut self, frames: u64) {
-        std::fs::create_dir_all(&self.output_dir).ok();
+        if let Err(e) = std::fs::create_dir_all(&self.output_dir) {
+            eprintln!("[lanela] ERROR: failed to create output dir {}: {e}", self.output_dir.display());
+        }
         let dt = 1.0 / 60.0;
         for _ in 0..frames {
             self.runner.run_frame(dt);
             if self.frame_index % self.export_every == 0 {
                 let path = self.output_dir.join(format!("frame_{:06}.png", self.frame_index));
-                let _ = export::export_png(self.runner.fb(), &path);
+                self.try_export_frame(&path);
             }
             self.frame_index += 1;
         }
@@ -50,7 +66,9 @@ impl<G: Game> HeadlessWindow<G> {
 
     /// Runs until the game quits, exporting frames along the way.
     pub fn run_until_quit(&mut self, max_frames: u64) {
-        std::fs::create_dir_all(&self.output_dir).ok();
+        if let Err(e) = std::fs::create_dir_all(&self.output_dir) {
+            eprintln!("[lanela] ERROR: failed to create output dir {}: {e}", self.output_dir.display());
+        }
         let dt = 1.0 / 60.0;
         for _ in 0..max_frames {
             if !self.runner.is_running() {
@@ -59,7 +77,7 @@ impl<G: Game> HeadlessWindow<G> {
             self.runner.run_frame(dt);
             if self.frame_index % self.export_every == 0 {
                 let path = self.output_dir.join(format!("frame_{:06}.png", self.frame_index));
-                let _ = export::export_png(self.runner.fb(), &path);
+                self.try_export_frame(&path);
             }
             self.frame_index += 1;
         }

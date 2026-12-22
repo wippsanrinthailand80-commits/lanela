@@ -349,8 +349,11 @@ fn main() {
 
     // Headless autopilot: move the pointer (the paddle follows it) and
     // launch with Space, exactly as a player would.
-    let out_dir = std::path::PathBuf::from("/root/game-engine/out/breakout");
-    std::fs::create_dir_all(&out_dir).ok();
+    let out_dir = std::path::PathBuf::from("out/breakout");
+    if let Err(e) = std::fs::create_dir_all(&out_dir) {
+        eprintln!("[breakout] ERROR: failed to create {}: {e}", out_dir.display());
+        std::process::exit(1);
+    }
     let mut runner = Runner::new(Breakout::new(loaded, true), config());
     let dt = 1.0 / 60.0;
     for frame in 0..5400u32 {
@@ -370,13 +373,21 @@ fn main() {
         }
         runner.run_frame(dt);
         if frame % 30 == 0 {
-            let _ = export_png(runner.fb(), &out_dir.join(format!("frame_{frame:06}.png")));
+            let frame_path = out_dir.join(format!("frame_{frame:06}.png"));
+            if let Err(e) = export_png(runner.fb(), &frame_path) {
+                eprintln!("[breakout] ERROR: failed to write {}: {e}", frame_path.display());
+                std::process::exit(1);
+            }
         }
         if runner.game().state == State::GameOver {
             break;
         }
     }
-    let _ = export_png(runner.fb(), &out_dir.join("final.png"));
+    let final_path = out_dir.join("final.png");
+    if let Err(e) = export_png(runner.fb(), &final_path) {
+        eprintln!("[breakout] ERROR: failed to write {}: {e}", final_path.display());
+        std::process::exit(1);
+    }
     let game = runner.game();
     println!(
         "[breakout] score {} level {} lives {} bricks left {}",

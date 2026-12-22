@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <system_error>
 #include <vector>
 
 struct MyGame {
@@ -85,7 +86,12 @@ static void on_resize(void* /*user*/, unsigned int width, unsigned int height) {
 }
 
 int main() {
-    std::filesystem::create_directories("out/cpp");
+    std::error_code ec;
+    std::filesystem::create_directories("out/cpp", ec);
+    if (ec) {
+        std::fprintf(stderr, "[cpp] ERROR: failed to create out/cpp: %s\n", ec.message().c_str());
+        return 1;
+    }
 
     MyGame game;
     lanela_game_config cfg;
@@ -112,17 +118,32 @@ int main() {
     std::printf("[cpp] ran %d frames, game time %.2fs\n", game.frames, lanela_game_time(g));
 
     lanela_framebuffer* fb = lanela_game_fb(g);
-    lanela_fb_export_png(fb, "out/cpp/game.png");
+    if (!lanela_fb_export_png(fb, "out/cpp/game.png")) {
+        std::fprintf(stderr, "[cpp] ERROR: failed to write out/cpp/game.png\n");
+        lanela_game_destroy(g);
+        delete game.level;
+        return 1;
+    }
     lanela_fb_ascii(fb, 64, 20);
 
     if (!game.audio.empty()) {
-        lanela_audio_write_wav(game.audio.data(), (unsigned int)game.audio.size(), 44100,
-                               "out/cpp/game_audio.wav");
+        if (!lanela_audio_write_wav(game.audio.data(), (unsigned int)game.audio.size(), 44100,
+                                    "out/cpp/game_audio.wav")) {
+            std::fprintf(stderr, "[cpp] ERROR: failed to write out/cpp/game_audio.wav\n");
+            lanela_game_destroy(g);
+            delete game.level;
+            return 1;
+        }
         std::printf("[cpp] recorded %zu audio samples -> out/cpp/game_audio.wav\n", game.audio.size());
     }
 
     // Standalone tone export, no game loop needed.
-    lanela_audio_tone_wav(1, 440.0f, 0.25f, 0.5f, 44100, "out/cpp/tone.wav");
+    if (!lanela_audio_tone_wav(1, 440.0f, 0.25f, 0.5f, 44100, "out/cpp/tone.wav")) {
+        std::fprintf(stderr, "[cpp] ERROR: failed to write out/cpp/tone.wav\n");
+        lanela_game_destroy(g);
+        delete game.level;
+        return 1;
+    }
 
     lanela_game_destroy(g);
     delete game.level;
