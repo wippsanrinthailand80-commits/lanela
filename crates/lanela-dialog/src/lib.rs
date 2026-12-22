@@ -360,6 +360,19 @@ end
     }
 
     #[test]
+    fn thai_lines_roundtrip_into_backlog() {
+        // Thai speakers/text are first-class UTF-8 in dialogue scripts.
+        let mut d = Dialog::new("มิกะ: สวัสดีครับ ยินดีต้อนรับ!\nร้านกาแฟเงียบสงบ\n").unwrap();
+        assert_eq!(d.speaker(), "มิกะ");
+        assert_eq!(d.text(), "สวัสดีครับ ยินดีต้อนรับ!");
+        d.skip_typewriter();
+        d.advance();
+        assert_eq!(d.speaker(), "");
+        assert_eq!(d.text(), "ร้านกาแฟเงียบสงบ");
+        assert_eq!(d.backlog()[0].1, "สวัสดีครับ ยินดีต้อนรับ!");
+    }
+
+    #[test]
     fn advance_completes_typewriter_first() {
         let mut d = Dialog::new(SCRIPT).unwrap();
         d.advance(); // completes narration instead of skipping it

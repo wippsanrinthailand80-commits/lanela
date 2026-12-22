@@ -6,6 +6,19 @@ headless environments with no GPU or display server.
 
 **File extension:** `.lnl` (scene files)
 
+## About this project
+
+Lanela was conceived and created with the help of AI — please keep
+expectations accordingly. It is an experimental, indie-scale engine with
+simplified systems (software rendering, CPU ray tracing, a small bitmap
+font), not a production AAA toolchain.
+
+**Thai language:** Thai is supported in the latest version — this README
+has a Thai edition ([README.th.md](README.th.md)), and Thai text works
+end-to-end in `.lnl` scenes, dialogue scripts and the C ABI (UTF-8),
+including Thai names, tags and dialogue lines. (The bundled 5×7 UI
+bitmap font covers Latin A–Z / 0–9 glyphs.)
+
 ## What's inside
 
 | Crate | Purpose |
@@ -252,6 +265,20 @@ cargo run -p lanela-app --features windowed --example windowed
 This needs a display server on desktop (X11/Wayland on Linux, native windows on
 Windows/macOS). On Android the backend compiles against winit's game-activity
 implementation, but running it requires an APK host rather than a plain binary.
+
+## License & attribution
+
+Lanela is released under the **MIT License** (see [LICENSE](LICENSE)):
+you may use, copy, modify and redistribute it freely, including in
+commercial projects.
+
+One requirement from the project: **anyone who modifies or redistributes
+Lanela must state in their README that their project is based on
+Lanela** — for example: “Based on Lanela
+(https://github.com/wippsanrinthailand80-commits/lanela)”. We plan to
+publish on Xbox, so keeping the provenance clear and traceable matters.
+Please keep the MIT notice from this repository and add the
+based-on-Lanela statement to yours.
 
 ## Status
 

@@ -85,6 +85,22 @@ mod tests {
     }
 
     #[test]
+    fn thai_text_roundtrips() {
+        // UTF-8 Thai names/tags work end-to-end (latest-version support).
+        let mut scene = SceneFile::default();
+        scene.name = "ร้านกาแฟ".into();
+        scene.objects.push(
+            ObjectDef::new("ผู้เล่น")
+                .with_position(10.0, 20.0, 0.0)
+                .with_sprite(1)
+                .with_tag("ฮีโร่")
+                .with_tag("สวัสดีครับ"),
+        );
+        let parsed = parse(&write(&scene)).unwrap();
+        assert_eq!(parsed, scene);
+    }
+
+    #[test]
     fn write_parse_roundtrip_all_properties() {
         use lanela_math::Color;
         let mut scene = SceneFile::default();
