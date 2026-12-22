@@ -13,6 +13,7 @@ extern "C" {
 #endif
 
 typedef struct lanela_framebuffer lanela_framebuffer;
+typedef struct lanela_scene lanela_scene;
 
 /* Engine */
 const char* lanela_version(void);
@@ -39,6 +40,31 @@ void lanela_fb_circle(lanela_framebuffer* fb, int cx, int cy, int radius,
 /* Output */
 int  lanela_fb_export_png(lanela_framebuffer* fb, const char* path);
 void lanela_fb_ascii(lanela_framebuffer* fb, unsigned int cols, unsigned int rows);
+
+/* Scenes (.lnl) — mirrors include/lanela.h */
+lanela_scene* lanela_scene_load_text(const char* src);
+lanela_scene* lanela_scene_load_file(const char* path);
+void          lanela_scene_destroy(lanela_scene* scene);
+const char*   lanela_scene_name(lanela_scene* scene);
+unsigned int  lanela_scene_object_count(lanela_scene* scene);
+const char*   lanela_scene_object_name(lanela_scene* scene, unsigned int index);
+int           lanela_scene_find(lanela_scene* scene, const char* name);
+int           lanela_scene_object_position(lanela_scene* scene, unsigned int index, float out_xyz[3]);
+int           lanela_scene_object_rotation(lanela_scene* scene, unsigned int index, float out_xyz[3]);
+int           lanela_scene_object_scale(lanela_scene* scene, unsigned int index, float out_xyz[3]);
+int           lanela_scene_object_color(lanela_scene* scene, unsigned int index, float out_rgb[3]);
+int           lanela_scene_object_color_rgba(lanela_scene* scene, unsigned int index, float out_rgba[4]);
+int           lanela_scene_object_has_sprite(lanela_scene* scene, unsigned int index);
+int           lanela_scene_object_has_mesh(lanela_scene* scene, unsigned int index);
+int           lanela_scene_object_has_material(lanela_scene* scene, unsigned int index);
+unsigned int  lanela_scene_write_text(lanela_scene* scene, char* out, unsigned int capacity);
+int           lanela_scene_save_file(lanela_scene* scene, const char* path);
+unsigned long long lanela_scene_object_sprite(lanela_scene* scene, unsigned int index);
+unsigned long long lanela_scene_object_mesh(lanela_scene* scene, unsigned int index);
+unsigned long long lanela_scene_object_material(lanela_scene* scene, unsigned int index);
+int           lanela_scene_object_visible(lanela_scene* scene, unsigned int index);
+unsigned int  lanela_scene_object_tag_count(lanela_scene* scene, unsigned int index);
+const char*   lanela_scene_object_tag(lanela_scene* scene, unsigned int index, unsigned int tag_index);
 
 #ifdef __cplusplus
 }

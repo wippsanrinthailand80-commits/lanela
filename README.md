@@ -104,6 +104,14 @@ object "Player" {
 ```
 
 Parse and write them with `lanela_scene::parse` / `lanela_scene::write`.
+The property set is fixed: `position`, `rotation`, `scale`, `sprite`,
+`mesh`, `material`, `visible`, repeatable `tag`, and `color` as
+`0xRRGGBB` (or `0xAARRGGBB` with alpha; three floats also parse).
+Runtime scenes convert back with `LoadedScene::to_scene_file` /
+`save_file`, and the C ABI mirrors this (`lanela_scene_write_text`,
+`lanela_scene_save_file`, `lanela_scene_object_color_rgba`, `has_*`
+predicates), so a scene roundtrips parse → mutate → write → parse
+without losing any property.
 
 ## C++ usage
 
@@ -184,8 +192,13 @@ implementation, but running it requires an APK host rather than a plain binary.
 
 ## Status
 
-Core systems, both demo games, UI, `.lnl` scenes and the C ABI are implemented
-and covered by unit tests. The interactive window backend (winit + softbuffer)
-is implemented behind the `windowed` feature and its input/key mapping is
-covered by tests; the headless path remains the default and needs no display
-server.
+Core systems, demos, UI, `.lnl` scenes (parse/write/runtime/save-back) and
+the C ABI are implemented and covered by unit tests. The interactive window
+backend (winit + softbuffer) is implemented behind the `windowed` feature
+and its input/key mapping is covered by tests; the headless path remains
+the default and needs no display server. Note: the `windowed` feature
+cannot *compile* in a Termux/proot environment — with host triple
+`aarch64-linux-android`, proc-macro `.so`s link bionic `libc`/`libdl`
+(symbol version `LIBC`), which `rustc` running under glibc cannot dlopen
+(E0463). It builds normally on regular desktop toolchains (Windows,
+macOS, glibc Linux).

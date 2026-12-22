@@ -98,6 +98,20 @@ int           lanela_scene_object_rotation(lanela_scene* scene, unsigned int ind
 int           lanela_scene_object_scale(lanela_scene* scene, unsigned int index, float out_xyz[3]);
 /* Writes RGB floats; returns 1 if the object defines a color. */
 int           lanela_scene_object_color(lanela_scene* scene, unsigned int index, float out_rgb[3]);
+/* Writes RGBA floats; returns 1 if the object defines a color. */
+int           lanela_scene_object_color_rgba(lanela_scene* scene, unsigned int index, float out_rgba[4]);
+
+/* Distinguish "no sprite/mesh/material" from id 0. Returns 1/0. */
+int           lanela_scene_object_has_sprite(lanela_scene* scene, unsigned int index);
+int           lanela_scene_object_has_mesh(lanela_scene* scene, unsigned int index);
+int           lanela_scene_object_has_material(lanela_scene* scene, unsigned int index);
+
+/* Serializes the scene back to .lnl text (snprintf-style): writes text+NUL
+ * into out when it fits in capacity, and returns the length needed
+ * excluding the NUL. Pass NULL/0 to only query the length. */
+unsigned int  lanela_scene_write_text(lanela_scene* scene, char* out, unsigned int capacity);
+/* Writes the scene to a .lnl file at path. Returns 1 on success. */
+int           lanela_scene_save_file(lanela_scene* scene, const char* path);
 
 /* Returns 0 when the object has no sprite / mesh / material. */
 unsigned long long lanela_scene_object_sprite(lanela_scene* scene, unsigned int index);
@@ -119,6 +133,7 @@ int lanela_audio_write_wav(const float* samples, unsigned int count,
 }
 
 #include <cstddef>
+#include <string>
 
 /* Optional RAII wrapper for framebuffers. */
 class LanelaFramebuffer {
@@ -198,10 +213,36 @@ public:
     bool position(unsigned int i, float out[3]) const {
         return lanela_scene_object_position(scene_, i, out) != 0;
     }
+    bool rotation(unsigned int i, float out[3]) const {
+        return lanela_scene_object_rotation(scene_, i, out) != 0;
+    }
+    bool scale(unsigned int i, float out[3]) const {
+        return lanela_scene_object_scale(scene_, i, out) != 0;
+    }
     bool color(unsigned int i, float out[3]) const {
         return lanela_scene_object_color(scene_, i, out) != 0;
     }
+    bool color_rgba(unsigned int i, float out[4]) const {
+        return lanela_scene_object_color_rgba(scene_, i, out) != 0;
+    }
     unsigned long long sprite(unsigned int i) const { return lanela_scene_object_sprite(scene_, i); }
+    unsigned long long mesh(unsigned int i) const { return lanela_scene_object_mesh(scene_, i); }
+    unsigned long long material(unsigned int i) const { return lanela_scene_object_material(scene_, i); }
+    bool has_sprite(unsigned int i) const { return lanela_scene_object_has_sprite(scene_, i) != 0; }
+    bool has_mesh(unsigned int i) const { return lanela_scene_object_has_mesh(scene_, i) != 0; }
+    bool has_material(unsigned int i) const { return lanela_scene_object_has_material(scene_, i) != 0; }
+    bool visible(unsigned int i) const { return lanela_scene_object_visible(scene_, i) != 0; }
+    unsigned int tag_count(unsigned int i) const { return lanela_scene_object_tag_count(scene_, i); }
+    const char* tag(unsigned int i, unsigned int j) const { return lanela_scene_object_tag(scene_, i, j); }
+    /* Serializes the scene back to .lnl text. */
+    std::string to_text() const {
+        unsigned int needed = lanela_scene_write_text(scene_, nullptr, 0);
+        std::string buf(needed + 1, '\0');
+        lanela_scene_write_text(scene_, buf.data(), static_cast<unsigned int>(buf.size()));
+        buf.resize(needed);
+        return buf;
+    }
+    bool save(const char* path) const { return lanela_scene_save_file(scene_, path) != 0; }
 
     lanela_scene* raw() const { return scene_; }
 

@@ -55,6 +55,14 @@ impl GameObject {
             .and_then(|b| b.downcast_mut::<T>())
     }
 
+    /// Removes and returns a component, if present.
+    pub fn remove_component<T: Component>(&mut self) -> Option<T> {
+        self.components
+            .remove(&TypeId::of::<T>())
+            .and_then(|b| b.downcast::<T>().ok())
+            .map(|b| *b)
+    }
+
     /// Returns the world transform matrix.
     pub fn transform(&self) -> Mat4 {
         Mat4::from_pos_rot_scale(
@@ -90,12 +98,13 @@ impl Default for SpriteRef {
 #[derive(Clone, Copy, Debug)]
 pub struct MeshRef {
     pub mesh_id: u64,
-    pub material_id: u64,
+    /// Material id, or `None` to fall back to the object's own color.
+    pub material_id: Option<u64>,
 }
 
 impl Default for MeshRef {
     fn default() -> Self {
-        Self { mesh_id: 0, material_id: 0 }
+        Self { mesh_id: 0, material_id: None }
     }
 }
 
@@ -138,6 +147,9 @@ mod tests {
         assert!(go.component::<Visible>().is_none());
         go.add_component(Visible);
         assert!(go.component::<Visible>().is_some());
+        assert!(go.remove_component::<Visible>().is_some());
+        assert!(go.component::<Visible>().is_none());
+        assert!(go.remove_component::<Visible>().is_none());
     }
 
     #[test]

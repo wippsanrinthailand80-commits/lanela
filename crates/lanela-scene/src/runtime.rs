@@ -184,10 +184,7 @@ impl LoadedScene {
                     });
                 }
                 if let Some(mesh_id) = def.mesh {
-                    go.add_component(MeshRef {
-                        mesh_id,
-                        material_id: def.material.unwrap_or(0),
-                    });
+                    go.add_component(MeshRef { mesh_id, material_id: def.material });
                 }
             }
             objects.push(LoadedObject { entity, def });
@@ -229,6 +226,51 @@ impl LoadedScene {
     /// Returns the runtime game object for a loaded object, if present.
     pub fn object(&self, loaded: &LoadedObject) -> Option<&lanela_core::entity::GameObject> {
         self.scene.object(loaded.entity)
+    }
+
+    /// Converts the live scene back into a [`SceneFile`], reflecting any
+    /// mutations made to entities since loading (transforms, visibility,
+    /// names, tags, sprite/mesh/material references and sprite tints).
+    /// Properties no component tracks (a mesh object's `color`) carry over
+    /// from the original definition. The result serializes with
+    /// [`crate::write::write`] and re-parses to an equal file.
+    pub fn to_scene_file(&self) -> SceneFile {
+        let mut file = SceneFile { name: self.name.clone(), objects: Vec::with_capacity(self.objects.len()) };
+        for obj in &self.objects {
+            let mut def = obj.def.clone();
+            if let Some(go) = self.scene.object(obj.entity) {
+                def.position = go.position;
+                def.rotation = go.rotation;
+                def.scale = go.scale;
+                def.visible = go.component::<Visible>().is_some();
+                if let Some(name) = go.component::<Name>() {
+                    def.name = name.0.clone();
+                }
+                if let Some(tags) = go.component::<Tags>() {
+                    def.tags = tags.0.clone();
+                }
+                if let Some(sprite_ref) = go.component::<SpriteRef>() {
+                    def.sprite = Some(sprite_ref.sprite_id);
+                    // A white tint with no authored color stays colorless,
+                    // so an unmutated scene writes back unchanged.
+                    if sprite_ref.tint != Color::WHITE || def.color.is_some() {
+                        def.color = Some(sprite_ref.tint);
+                    }
+                }
+                if let Some(mesh_ref) = go.component::<MeshRef>() {
+                    def.mesh = Some(mesh_ref.mesh_id);
+                    def.material = mesh_ref.material_id;
+                }
+            }
+            file.objects.push(def);
+        }
+        file
+    }
+
+    /// Writes the live scene back to a `.lnl` file at `path`
+    /// (see [`to_scene_file`](Self::to_scene_file)).
+    pub fn save_file(&self, path: &Path) -> std::io::Result<()> {
+        std::fs::write(path, crate::write::write(&self.to_scene_file()))
     }
 }
 
@@ -297,9 +339,9 @@ pub fn draw_3d(
         let Some(mesh_ref) = go.component::<MeshRef>() else { continue };
         let Some(mesh) = assets.mesh(mesh_ref.mesh_id) else { continue };
 
-        let color = assets
-            .material(mesh_ref.material_id)
-            .map(|m| m.albedo)
+        let color = mesh_ref
+            .material_id
+            .and_then(|id| assets.material(id).map(|m| m.albedo))
             .or(obj.def.color)
             .unwrap_or(Color::WHITE);
 
@@ -463,6 +505,44 @@ object "Box" { position 0 0 0 mesh 1 material 1 scale 2 2 2 }
         // The cube covers the screen center.
         let c = fb.get_pixel(32, 32).unwrap();
         assert!(c.r > 0.2 && c.g < 0.1 && c.b < 0.1, "expected red-ish, got {:?}", c);
+    }
+
+    #[test]
+    fn to_scene_file_unmutated_matches_parsed_file() {
+        let loaded = LoadedScene::load_str(SRC).unwrap();
+        let back = loaded.to_scene_file();
+        assert_eq!(back, crate::parse::parse(SRC).unwrap());
+    }
+
+    #[test]
+    fn save_file_reflects_runtime_mutations() {
+        use lanela_core::entity::Visible as VisibleComp;
+        let mut loaded = LoadedScene::load_str(SRC).unwrap();
+        let player = loaded.find("Player").unwrap().entity;
+        {
+            let go = loaded.scene.object_mut(player).unwrap();
+            go.position = Vec3::new(111.0, 222.0, 0.0);
+            go.rotation.z = 0.5;
+            go.add_component(Tags(vec!["moved".into()]));
+            go.remove_component::<VisibleComp>();
+        }
+        let file = loaded.to_scene_file();
+        let p = &file.objects[0];
+        assert_eq!(p.position, Vec3::new(111.0, 222.0, 0.0));
+        assert_eq!(p.rotation.z, 0.5);
+        assert_eq!(p.tags, vec!["moved"]);
+        assert!(!p.visible);
+        assert_eq!(p.sprite, Some(1));
+        assert_eq!(p.color, Some(Color::from_hex(0x6495ED)));
+
+        // Saved and reloaded, the mutated scene comes back equal.
+        let dir = std::env::temp_dir().join("lanela_scene_test");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("mutated.lnl");
+        loaded.save_file(&path).unwrap();
+        let reloaded = LoadedScene::load_file(&path).unwrap();
+        assert_eq!(reloaded.to_scene_file(), file);
+        std::fs::remove_file(&path).ok();
     }
 
     #[test]

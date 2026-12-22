@@ -13,11 +13,15 @@
 //!   sprite 42
 //!   visible true
 //!   tag "player"
+//!   color 0x6495ED
 //! }
 //! ```
 //!
 //! Beyond parsing and writing, [`runtime`] instantiates scene files into live
-//! game entities and draws them with the 2D/3D renderers.
+//! game entities and draws them with the 2D/3D renderers. Loaded scenes can
+//! be converted back with `LoadedScene::to_scene_file` / `save_file`, so
+//! parse → mutate → write → parse roundtrips every property; the C ABI
+//! exposes the same surface (including RGBA colors and write-back).
 
 pub mod parse;
 pub mod runtime;

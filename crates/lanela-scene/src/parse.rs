@@ -9,6 +9,8 @@ pub enum ParseError {
     UnexpectedToken(usize, String),
     MissingBrace,
     InvalidNumber(usize, String),
+    InvalidBool(usize, String),
+    UnterminatedString(usize),
     MissingName(usize),
     TrailingContent(String),
 }
@@ -19,6 +21,8 @@ impl std::fmt::Display for ParseError {
             ParseError::UnexpectedToken(line, tok) => write!(f, "line {}: unexpected token '{}'", line, tok),
             ParseError::MissingBrace => write!(f, "missing closing brace"),
             ParseError::InvalidNumber(line, s) => write!(f, "line {}: invalid number '{}'", line, s),
+            ParseError::InvalidBool(line, s) => write!(f, "line {}: invalid boolean '{}' (expected true/false)", line, s),
+            ParseError::UnterminatedString(line) => write!(f, "line {}: unterminated string", line),
             ParseError::MissingName(line) => write!(f, "line {}: missing name", line),
             ParseError::TrailingContent(s) => write!(f, "trailing content: '{}'", s),
         }
@@ -35,25 +39,45 @@ struct Token {
 }
 
 /// Tokenizes `.lnl` text. Braces are always separate tokens.
-fn tokenize(input: &str) -> Vec<Token> {
+///
+/// `#` starts a comment only outside a quoted string, so names like
+/// `"Room #3"` survive intact. Inside a string, `\"` and `\\` are kept as
+/// two characters in the token and unescaped later by [`next_string`]; a
+/// string still open at end of input is an error.
+fn tokenize(input: &str) -> Result<Vec<Token>, ParseError> {
     let mut tokens = Vec::new();
+    let mut in_quotes = false;
+    let mut quote_line = 1usize;
     for (line_idx, raw) in input.lines().enumerate() {
         let line_no = line_idx + 1;
-        let clean = match raw.find('#') {
-            Some(i) => &raw[..i],
-            None => raw,
-        };
-        let chars: Vec<char> = clean.chars().collect();
+        let chars: Vec<char> = raw.chars().collect();
         let mut i = 0;
         let mut current = String::new();
-        let mut in_quotes = false;
         while i < chars.len() {
             let c = chars[i];
+            // Escaped quote/backslash inside a string: keep both characters
+            // (next_string unescapes) and do not toggle the quote state.
+            if in_quotes
+                && c == '\\'
+                && i + 1 < chars.len()
+                && (chars[i + 1] == '"' || chars[i + 1] == '\\')
+            {
+                current.push(c);
+                current.push(chars[i + 1]);
+                i += 2;
+                continue;
+            }
             if c == '"' {
+                if !in_quotes {
+                    quote_line = line_no;
+                }
                 current.push(c);
                 in_quotes = !in_quotes;
                 i += 1;
                 continue;
+            }
+            if !in_quotes && c == '#' {
+                break; // comment runs to end of line
             }
             if !in_quotes && (c == '{' || c == '}') {
                 if !current.is_empty() {
@@ -77,12 +101,15 @@ fn tokenize(input: &str) -> Vec<Token> {
             tokens.push(Token { text: current, line: line_no });
         }
     }
-    tokens
+    if in_quotes {
+        return Err(ParseError::UnterminatedString(quote_line));
+    }
+    Ok(tokens)
 }
 
 /// Parses `.lnl` text into a [`SceneFile`].
 pub fn parse(input: &str) -> Result<SceneFile, ParseError> {
-    let tokens = tokenize(input);
+    let tokens = tokenize(input)?;
     let mut pos = 0;
     let mut scene = SceneFile::default();
 
@@ -143,15 +170,44 @@ pub fn parse(input: &str) -> Result<SceneFile, ParseError> {
     Ok(scene)
 }
 
+/// Line number reported for errors at end of input: the last token's line.
+fn eof_line(tokens: &[Token]) -> usize {
+    tokens.last().map(|t| t.line).unwrap_or(1)
+}
+
 fn next_string(tokens: &[Token], pos: &mut usize) -> Result<String, ParseError> {
-    let tok = tokens.get(*pos).ok_or(ParseError::MissingName(0))?;
+    let tok = tokens.get(*pos).ok_or(ParseError::MissingName(eof_line(tokens)))?;
     *pos += 1;
     let s = &tok.text;
     if s.len() >= 2 && s.starts_with('"') && s.ends_with('"') {
-        Ok(s[1..s.len() - 1].to_string())
+        Ok(unescape(&s[1..s.len() - 1]))
     } else {
         Ok(s.clone())
     }
+}
+
+/// Resolves the escapes the writer emits inside quoted strings:
+/// `\"` → `"`, `\\` → `\`, `\n` → newline. Other backslashes stay literal.
+fn unescape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut chars = s.chars();
+    while let Some(c) = chars.next() {
+        if c == '\\' {
+            match chars.next() {
+                Some('"') => out.push('"'),
+                Some('\\') => out.push('\\'),
+                Some('n') => out.push('\n'),
+                Some(other) => {
+                    out.push('\\');
+                    out.push(other);
+                }
+                None => out.push('\\'),
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }
 
 fn parse_vec3(tokens: &[Token], pos: &mut usize) -> Result<lanela_math::Vec3, ParseError> {
@@ -162,33 +218,44 @@ fn parse_vec3(tokens: &[Token], pos: &mut usize) -> Result<lanela_math::Vec3, Pa
 }
 
 fn parse_f32(tokens: &[Token], pos: &mut usize) -> Result<f32, ParseError> {
-    let tok = tokens.get(*pos).ok_or(ParseError::InvalidNumber(0, String::new()))?;
+    let tok = tokens.get(*pos).ok_or(ParseError::InvalidNumber(eof_line(tokens), String::new()))?;
     *pos += 1;
     tok.text.parse::<f32>().map_err(|_| ParseError::InvalidNumber(tok.line, tok.text.clone()))
 }
 
 fn parse_u64(tokens: &[Token], pos: &mut usize) -> Result<u64, ParseError> {
-    let tok = tokens.get(*pos).ok_or(ParseError::MissingName(0))?;
+    let tok = tokens.get(*pos).ok_or(ParseError::MissingName(eof_line(tokens)))?;
     *pos += 1;
     tok.text.parse::<u64>().map_err(|_| ParseError::InvalidNumber(tok.line, tok.text.clone()))
 }
 
 fn parse_bool(tokens: &[Token], pos: &mut usize) -> Result<bool, ParseError> {
-    let tok = tokens.get(*pos).ok_or(ParseError::MissingName(0))?;
+    let tok = tokens.get(*pos).ok_or(ParseError::MissingName(eof_line(tokens)))?;
     *pos += 1;
     match tok.text.as_str() {
         "true" => Ok(true),
         "false" => Ok(false),
-        _ => Err(ParseError::InvalidNumber(tok.line, tok.text.clone())),
+        _ => Err(ParseError::InvalidBool(tok.line, tok.text.clone())),
     }
 }
 
 fn parse_color(tokens: &[Token], pos: &mut usize) -> Result<Color, ParseError> {
-    let tok = tokens.get(*pos).ok_or(ParseError::MissingName(0))?;
+    let tok = tokens.get(*pos).ok_or(ParseError::MissingName(eof_line(tokens)))?;
     *pos += 1;
     if let Some(hex) = tok.text.strip_prefix("0x") {
+        // 0xRRGGBB (opaque) or 0xAARRGGBB (explicit alpha) — the writer
+        // emits the 8-digit form whenever alpha is not fully opaque.
         let v = u32::from_str_radix(hex, 16).map_err(|_| ParseError::InvalidNumber(tok.line, tok.text.clone()))?;
-        Ok(Color::from_hex(v))
+        match hex.len() {
+            6 => Ok(Color::from_hex(v)),
+            8 => Ok(Color::rgba8(
+                ((v >> 16) & 0xFF) as u8,
+                ((v >> 8) & 0xFF) as u8,
+                (v & 0xFF) as u8,
+                ((v >> 24) & 0xFF) as u8,
+            )),
+            _ => Err(ParseError::InvalidNumber(tok.line, tok.text.clone())),
+        }
     } else {
         // Three floats, starting with the already-consumed token.
         let r = tok.text.parse::<f32>().map_err(|_| ParseError::InvalidNumber(tok.line, tok.text.clone()))?;
@@ -241,6 +308,43 @@ object "B" { mesh 7 color 0xFF8000 }
         assert!(!scene.objects[0].visible);
         assert_eq!(scene.objects[1].mesh, Some(7));
         assert!(scene.objects[1].color.is_some());
+    }
+
+    #[test]
+    fn hash_inside_quotes_is_not_a_comment() {
+        let src = "scene \"Room #3\" object \"A#B\" { tag \"x#y\" } # real comment\n";
+        let scene = parse(src).unwrap();
+        assert_eq!(scene.name, "Room #3");
+        assert_eq!(scene.objects[0].name, "A#B");
+        assert_eq!(scene.objects[0].tags, vec!["x#y"]);
+    }
+
+    #[test]
+    fn escaped_quotes_in_strings() {
+        let src = r#"scene "S" object "Say \"hi\" \\ ok" { }"#;
+        let scene = parse(src).unwrap();
+        assert_eq!(scene.objects[0].name, "Say \"hi\" \\ ok");
+    }
+
+    #[test]
+    fn unterminated_string_errors() {
+        assert_eq!(parse("scene \"oops"), Err(ParseError::UnterminatedString(1)));
+    }
+
+    #[test]
+    fn color_hex_with_alpha() {
+        let src = r#"scene "S" object "A" { color 0x80FF0000 } object "B" { color 0xFF8000 }"#;
+        let scene = parse(src).unwrap();
+        let a = scene.objects[0].color.unwrap();
+        assert_eq!(a.to_rgba8(), [255, 0, 0, 128]);
+        let b = scene.objects[1].color.unwrap();
+        assert_eq!(b.to_rgba8(), [255, 128, 0, 255]);
+    }
+
+    #[test]
+    fn invalid_bool_is_its_own_error() {
+        let src = "scene \"x\"\nobject \"A\" { visible yes }\n";
+        assert_eq!(parse(src), Err(ParseError::InvalidBool(2, "yes".into())));
     }
 
     #[test]

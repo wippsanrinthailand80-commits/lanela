@@ -3,14 +3,18 @@
 use lanela_math::{Color, Vec3};
 
 /// A parsed scene file.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct SceneFile {
     pub name: String,
     pub objects: Vec<ObjectDef>,
 }
 
 /// A single object definition inside a scene.
-#[derive(Clone, Debug)]
+///
+/// These are exactly the properties the `.lnl` format carries: `name`,
+/// `position`, `rotation`, `scale`, `sprite`, `mesh`, `material`,
+/// `visible`, any number of `tag`s, and an optional `color`.
+#[derive(Clone, Debug, PartialEq)]
 pub struct ObjectDef {
     pub name: String,
     pub position: Vec3,
@@ -58,6 +62,36 @@ impl ObjectDef {
 
     pub fn with_mesh(mut self, id: u64) -> Self {
         self.mesh = Some(id);
+        self
+    }
+
+    pub fn with_rotation(mut self, x: f32, y: f32, z: f32) -> Self {
+        self.rotation = Vec3::new(x, y, z);
+        self
+    }
+
+    pub fn with_scale(mut self, x: f32, y: f32, z: f32) -> Self {
+        self.scale = Vec3::new(x, y, z);
+        self
+    }
+
+    pub fn with_material(mut self, id: u64) -> Self {
+        self.material = Some(id);
+        self
+    }
+
+    pub fn with_visible(mut self, visible: bool) -> Self {
+        self.visible = visible;
+        self
+    }
+
+    pub fn with_tag(mut self, tag: &str) -> Self {
+        self.tags.push(tag.to_string());
+        self
+    }
+
+    pub fn with_color(mut self, color: Color) -> Self {
+        self.color = Some(color);
         self
     }
 }

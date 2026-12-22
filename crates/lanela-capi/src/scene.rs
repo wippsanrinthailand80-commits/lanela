@@ -237,6 +237,99 @@ pub extern "C" fn lanela_scene_object_color(
     1
 }
 
+/// Writes object `index`'s RGBA color to `out` (4 floats). Returns 1 if
+/// the object defines a color, 0 otherwise.
+#[no_mangle]
+pub extern "C" fn lanela_scene_object_color_rgba(
+    scene: *mut c_void,
+    index: u32,
+    out: *mut f32,
+) -> c_int {
+    let Some(s) = as_scene(scene) else { return 0 };
+    let Some(obj) = s.file.objects.get(index as usize) else { return 0 };
+    let Some(c) = obj.color else { return 0 };
+    if out.is_null() {
+        return 0;
+    }
+    unsafe {
+        *out = c.r;
+        *out.add(1) = c.g;
+        *out.add(2) = c.b;
+        *out.add(3) = c.a;
+    }
+    1
+}
+
+/// Returns 1 if object `index` defines a sprite, 0 otherwise. This
+/// distinguishes "no sprite" from a sprite with id 0, which
+/// [`lanela_scene_object_sprite`] alone cannot.
+#[no_mangle]
+pub extern "C" fn lanela_scene_object_has_sprite(scene: *mut c_void, index: u32) -> c_int {
+    as_scene(scene)
+        .and_then(|s| s.file.objects.get(index as usize))
+        .and_then(|o| o.sprite)
+        .map(|_| 1)
+        .unwrap_or(0)
+}
+
+/// Returns 1 if object `index` defines a mesh, 0 otherwise.
+#[no_mangle]
+pub extern "C" fn lanela_scene_object_has_mesh(scene: *mut c_void, index: u32) -> c_int {
+    as_scene(scene)
+        .and_then(|s| s.file.objects.get(index as usize))
+        .and_then(|o| o.mesh)
+        .map(|_| 1)
+        .unwrap_or(0)
+}
+
+/// Returns 1 if object `index` defines a material, 0 otherwise.
+#[no_mangle]
+pub extern "C" fn lanela_scene_object_has_material(scene: *mut c_void, index: u32) -> c_int {
+    as_scene(scene)
+        .and_then(|s| s.file.objects.get(index as usize))
+        .and_then(|o| o.material)
+        .map(|_| 1)
+        .unwrap_or(0)
+}
+
+/// Serializes the scene back to `.lnl` text (snprintf-style): copies the
+/// text plus a NUL into `out` if it fits in `capacity`, and returns the
+/// length the text needs excluding the NUL. Pass `out == NULL` or
+/// `capacity == 0` to only query the required length.
+#[no_mangle]
+pub extern "C" fn lanela_scene_write_text(
+    scene: *mut c_void,
+    out: *mut c_char,
+    capacity: u32,
+) -> u32 {
+    let Some(s) = as_scene(scene) else { return 0 };
+    let text = lanela_scene::write::write(&s.file).replace('\0', "");
+    let len = text.len() as u32;
+    if !out.is_null() && capacity > 0 {
+        let n = ((capacity - 1) as usize).min(text.len());
+        unsafe {
+            std::ptr::copy_nonoverlapping(text.as_ptr(), out as *mut u8, n);
+            *out.add(n) = 0;
+        }
+    }
+    len
+}
+
+/// Writes the scene to a `.lnl` file at `path`. Returns 1 on success.
+#[no_mangle]
+pub extern "C" fn lanela_scene_save_file(scene: *mut c_void, path: *const c_char) -> c_int {
+    let Some(s) = as_scene(scene) else { return 0 };
+    if path.is_null() {
+        return 0;
+    }
+    let Ok(path_str) = unsafe { CStr::from_ptr(path) }.to_str() else { return 0 };
+    let text = lanela_scene::write::write(&s.file);
+    match std::fs::write(Path::new(path_str), text) {
+        Ok(()) => 1,
+        Err(_) => 0,
+    }
+}
+
 /// Returns the number of tags on object `index`.
 #[no_mangle]
 pub extern "C" fn lanela_scene_object_tag_count(scene: *mut c_void, index: u32) -> u32 {
@@ -302,6 +395,54 @@ mod tests {
         assert_eq!(tag, "y");
 
         assert!(lanela_scene_load_text(std::ptr::null()).is_null());
+        lanela_scene_destroy(scene);
+    }
+
+    #[test]
+    fn scene_ffi_rgba_has_and_write_back() {
+        let src = CString::new(
+            r#"scene "T" object "A" { sprite 0 color 0x80FF0000 } object "B" { mesh 3 }"#,
+        )
+        .unwrap();
+        let scene = lanela_scene_load_text(src.as_ptr());
+        assert!(!scene.is_null());
+
+        // RGBA includes alpha; id 0 still counts as "has sprite".
+        let mut rgba = [0f32; 4];
+        assert_eq!(lanela_scene_object_color_rgba(scene, 0, rgba.as_mut_ptr()), 1);
+        assert!((rgba[0] - 1.0).abs() < 1e-6 && (rgba[3] - 128.0 / 255.0).abs() < 1e-6);
+        assert_eq!(lanela_scene_object_has_sprite(scene, 0), 1);
+        assert_eq!(lanela_scene_object_has_mesh(scene, 0), 0);
+        assert_eq!(lanela_scene_object_has_mesh(scene, 1), 1);
+        assert_eq!(lanela_scene_object_has_material(scene, 1), 0);
+
+        // Two-call sizing: length query, then copy, then re-parse equality
+        // at the Rust level via a save/load roundtrip through disk.
+        let needed = lanela_scene_write_text(scene, std::ptr::null_mut(), 0);
+        assert!(needed > 0);
+        let mut buf = vec![0u8; needed as usize + 1];
+        let written = lanela_scene_write_text(
+            scene,
+            buf.as_mut_ptr() as *mut c_char,
+            buf.len() as u32,
+        );
+        assert_eq!(written, needed);
+        let text = CStr::from_bytes_until_nul(&buf).unwrap().to_str().unwrap();
+        assert!(text.contains("0x80FF0000"), "alpha hex in output: {text}");
+        let reparsed = lanela_scene_load_text(CString::new(text).unwrap().as_ptr());
+        assert!(!reparsed.is_null());
+        assert_eq!(lanela_scene_object_count(reparsed), 2);
+        lanela_scene_destroy(reparsed);
+
+        let path = std::env::temp_dir().join("lanela_scene_ffi.lnl");
+        let cpath = CString::new(path.to_str().unwrap()).unwrap();
+        assert_eq!(lanela_scene_save_file(scene, cpath.as_ptr()), 1);
+        let loaded = lanela_scene_load_file(cpath.as_ptr());
+        assert!(!loaded.is_null());
+        assert_eq!(lanela_scene_object_count(loaded), 2);
+        lanela_scene_destroy(loaded);
+        std::fs::remove_file(&path).ok();
+
         lanela_scene_destroy(scene);
     }
 }
