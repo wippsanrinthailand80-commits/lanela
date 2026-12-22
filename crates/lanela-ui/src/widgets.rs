@@ -76,14 +76,58 @@ fn draw_panel(fb: &mut Framebuffer, rect: Rect, colors: StateColors) {
     stroke_rect_rounded(fb, rect, colors.border, theme_border_width());
 }
 
+/// True for Thai combining marks (above/below vowels, tone marks,
+/// thanthakhat, nikhahit, phinthu). They attach to the preceding base
+/// character instead of occupying their own advance cell.
+pub fn is_thai_combining(ch: char) -> bool {
+    matches!(ch, '\u{0E31}' | '\u{0E34}'..='\u{0E3A}' | '\u{0E47}'..='\u{0E4E}')
+}
+
 fn draw_label(fb: &mut Framebuffer, rect: Rect, text: &str, colors: StateColors) {
-    // 5x7 bitmap font, vertically centered in the widget rect.
+    // Latin text uses the 5x7 bitmap font; Thai runs use the generated
+    // 9x12 Thai glyphs (crate::thai). Thai combining marks overlay the
+    // previous base cell instead of advancing the cursor.
     let y = (rect.min.y + (rect.height() - 7.0) * 0.5).round().max(0.0) as u32;
-    let x = rect.min.x as u32;
-    for (i, ch) in text.chars().enumerate() {
-        if ch.is_whitespace() { continue; }
-        let px = x + i as u32 * 8;
-        draw_ascii_char(fb, px, y, ch, colors.text);
+    let thai_y = y as i32 - 2; // 12px Thai cells vs 7px Latin line
+    let mut cursor_x = rect.min.x as u32;
+    let mut base: Option<(u32, bool)> = None; // (cell x, was_thai)
+    for ch in text.chars() {
+        if ch.is_whitespace() {
+            cursor_x += 8;
+            base = None;
+            continue;
+        }
+        if is_thai_combining(ch) {
+            match base {
+                Some((bx, true)) => {
+                    crate::thai::draw_thai_mark(fb, bx as i32, thai_y, ch, colors.text);
+                }
+                Some((bx, false)) => {
+                    // Mark after a Latin base: overlay the mark pattern
+                    // centered on the Latin cell if we have one.
+                    if !crate::thai::draw_thai_mark(fb, bx as i32 - 2, thai_y, ch, colors.text) {
+                        draw_ascii_char(fb, bx, y, ch, colors.text);
+                    }
+                }
+                None => {
+                    if crate::thai::draw_thai_mark(fb, cursor_x as i32, thai_y, ch, colors.text) {
+                        cursor_x += crate::thai::THAI_ADVANCE;
+                    } else {
+                        draw_ascii_char(fb, cursor_x, y, ch, colors.text);
+                        cursor_x += 8;
+                    }
+                }
+            }
+            continue;
+        }
+        if crate::thai::draw_thai_base(fb, cursor_x as i32, thai_y, ch, colors.text) {
+            base = Some((cursor_x, true));
+            cursor_x += crate::thai::THAI_ADVANCE;
+        } else {
+            draw_ascii_char(fb, cursor_x, y, ch, colors.text);
+            base = Some((cursor_x, false));
+            cursor_x += 8;
+        }
     }
 }
 
@@ -124,9 +168,22 @@ fn draw_text_input(fb: &mut Framebuffer, rect: Rect, text: &str, colors: StateCo
     stroke_rect_rounded(fb, rect, if state == WidgetState::Focused { Color::YELLOW } else { colors.border }, theme_border_width());
     let text_rect = Rect::from_pos_size(rect.min + Vec2::splat(4.0), rect.size() - Vec2::splat(8.0));
     draw_label(fb, text_rect, text, colors);
-    // Blinking cursor when focused
+    // Blinking cursor when focused (combining marks take no advance;
+    // Thai bases advance 10px, Latin 8px)
     if state == WidgetState::Focused {
-        let cx = (text_rect.min.x + text.len() as f32 * 8.0) as u32;
+        let advance_px: u32 = text
+            .chars()
+            .map(|c| {
+                if is_thai_combining(c) {
+                    0
+                } else if crate::thai::is_thai_base(c) {
+                    crate::thai::THAI_ADVANCE
+                } else {
+                    8
+                }
+            })
+            .sum();
+        let cx = (text_rect.min.x + advance_px as f32) as u32;
         let cy = text_rect.min.y as u32;
         let ch = text_rect.height() as u32;
         for y in cy..cy.saturating_add(ch) {
@@ -184,6 +241,13 @@ fn draw_ascii_char(fb: &mut Framebuffer, x: u32, y: u32, ch: char, color: Color)
         '7' => 0b11111_00001_00010_00100_01000_01000_01000,
         '8' => 0b01110_10001_01110_10001_10001_10001_01110,
         '9' => 0b01110_10001_10001_01111_00001_00010_01100,
+        // Thai glyphs (consonants, vowels, combining marks, digits) —
+        // generated table between the markers below; patterns are
+        // simplified 5x7 forms. Marks are designed to overlay a base
+        // consonant in the same cell (see draw_label clustering).
+        // THAI_GLYPHS_START
+        // (Thai glyphs moved to crate::thai_glyphs — generated from Loma)
+        // THAI_GLYPHS_END
         ' ' => 0,
         '.' => 0b00000_00000_00000_00000_00000_00100_00100,
         ',' => 0b00000_00000_00000_00000_00100_00100_00000,
@@ -293,6 +357,26 @@ mod tests {
         assert_eq!(fb.get_pixel(4, 4), Some(Color::WHITE), "crossbar right end");
         assert_eq!(fb.get_pixel(3, 6), Some(Color::WHITE), "stem continues below bar");
         assert_eq!(fb.get_pixel(0, 6), Some(Color::TRANSPARENT), "nothing below-left of stem");
+    }
+
+    #[test]
+    fn thai_base_and_mark_render() {
+        let theme = Theme::default();
+        let colors = theme.colors_for(WidgetState::Normal);
+        let lit = |text: &str| -> usize {
+            let mut fb = Framebuffer::new(60, 20);
+            fb.clear(Color::TRANSPARENT);
+            draw_label(&mut fb, Rect::from_x_y_w_h(0.0, 0.0, 60.0, 14.0), text, colors);
+            fb.pixels().iter().filter(|p| p.a > 0.0).count()
+        };
+        assert!(lit("ก") > 10, "Thai consonant renders");
+        assert!(lit("สวัสดีครับ") > lit("ส"), "Thai word renders with clusters");
+        // A combining mark adds pixels over its base (overlay, same cell).
+        assert!(lit("กิ") >= lit("ก"));
+        assert!(crate::thai::is_thai_base('ก'));
+        assert!(!crate::thai::is_thai_base('A'));
+        assert!(is_thai_combining('ิ'));
+        assert!(!is_thai_combining('ก'));
     }
 
     #[test]

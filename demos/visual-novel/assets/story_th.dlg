@@ -1,0 +1,37 @@
+# lanela visual novel demo script (Thai edition, same structure as story.dlg)
+# Speaker colors tint the name plate and the character portraits.
+color Mika 0xF28C3C
+color Ren 0x5AC85A
+
+label start
+show Mika
+ร้านกาแฟเล็ก ๆ ที่มุมถนนอบอุ่นและเงียบสงบ
+Mika: ยินดีต้อนรับครับ! มาครั้งแรกเหรอครับ?
+choice "ผมเพิ่งมาครั้งแรก" -> new | "ผมมาทุกวันเลย" -> regular
+
+label new
+Mika: ถ้าอย่างนั้นกาแฟแก้วแรกฟรีเลยครับ!
+add kindness 1
+goto menu
+
+label regular
+Mika: กลับมาอีกแล้วเหรอครับ? โต๊ะเดิมนะครับ?
+add kindness 1
+
+label menu
+show Ren
+Ren: มิกะ เขาเป็นใครเหรอ?
+Mika: เพื่อนใหม่ของผมครับ
+if kindness >= 2 goto warm
+Ren: อืม ระวังเคาน์เตอร์หน่อยนะเพื่อนใหม่
+goto end_path
+
+label warm
+Ren: ถ้าอย่างนั้นนั่งเลยครับ เพื่อนได้นั่งมุมดีที่สุด
+
+label end_path
+Mika: อยู่ได้นานเท่าที่อยากอยู่เลยครับ
+hide Ren
+hide Mika
+เสียงกระดิ่งที่ประตูดังเบา ๆ เหนือประตูร้าน
+end

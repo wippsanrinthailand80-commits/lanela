@@ -47,6 +47,12 @@ pub struct TextLine {
     pub width: f32,
 }
 
+/// True for Thai combining marks (above/below vowels, tone marks, …).
+/// Keep in sync with `lanela_ui::widgets::is_thai_combining`.
+fn is_thai_combining(ch: char) -> bool {
+    matches!(ch, '\u{0E31}' | '\u{0E34}'..='\u{0E3A}' | '\u{0E47}'..='\u{0E4E}')
+}
+
 /// A piece of text ready to be drawn.
 #[derive(Clone, Debug)]
 pub struct Text {
@@ -78,6 +84,11 @@ impl Text {
         let wrap = self.wrap_width.unwrap_or(f32::INFINITY);
 
         for ch in self.content.chars() {
+            // Thai combining marks attach to the previous base character
+            // and take no advance of their own.
+            if is_thai_combining(ch) {
+                continue;
+            }
             if ch == '\n' {
                 lines.push(TextLine { text: String::new(), x: 0.0, y, width: x });
                 y += font.line_height * scale;

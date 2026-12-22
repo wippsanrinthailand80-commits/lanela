@@ -7,4 +7,6 @@ pub mod canvas;
 pub mod events;
 pub mod layout;
 pub mod style;
+pub mod thai;
+pub mod thai_glyphs;
 pub mod widgets;

@@ -16,8 +16,11 @@ font), not a production AAA toolchain.
 **Thai language:** Thai is supported in the latest version — this README
 has a Thai edition ([README.th.md](README.th.md)), and Thai text works
 end-to-end in `.lnl` scenes, dialogue scripts and the C ABI (UTF-8),
-including Thai names, tags and dialogue lines. (The bundled 5×7 UI
-bitmap font covers Latin A–Z / 0–9 glyphs.)
+including Thai names, tags and dialogue lines. The bundled UI font
+covers Latin A–Z / 0–9 (5×7) plus Thai consonants, spacing vowels,
+combining tone marks and Thai digits (9×12 glyphs generated from the
+Loma font — see the font note in the License section), so Thai UI text
+renders in labels, buttons and dialogue boxes alike.
 
 ## What's inside
 
@@ -279,6 +282,11 @@ Lanela** — for example: “Based on Lanela
 publish on Xbox, so keeping the provenance clear and traceable matters.
 Please keep the MIT notice from this repository and add the
 based-on-Lanela statement to yours.
+
+Font note: the Thai glyph bitmaps in `lanela-ui` (`thai_glyphs.rs`)
+are generated from the Loma font (fonts-thai-tlwg, GPLv2) and are
+distributed under that font's license terms; everything else in the
+engine is MIT as above.
 
 ## Status
 

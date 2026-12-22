@@ -24,7 +24,8 @@ const WIDTH: u32 = 480;
 const HEIGHT: u32 = 360;
 const BOX_RECT_Y: f32 = HEIGHT as f32 - 118.0;
 
-const SCRIPT: &str = include_str!("../assets/story.dlg");
+/// Thai edition by default (English version: `assets/story.dlg`).
+const SCRIPT: &str = include_str!("../assets/story_th.dlg");
 
 struct VisualNovel {
     dialog: Dialog,

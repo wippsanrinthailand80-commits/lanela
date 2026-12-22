@@ -25,13 +25,22 @@ pub fn wrap_text(text: &str, max_chars: usize) -> Vec<String> {
     let mut current = String::new();
     for word in text.split_whitespace() {
         // Hard-split words longer than a whole line into full-line chunks.
+        // Never split right before a Thai combining mark — it would be
+        // orphaned from its base character on the next line.
         let mut chunks: Vec<String> = Vec::new();
         let mut rest: &str = word;
         while rest.chars().count() > max_chars {
-            let head: String = rest.chars().take(max_chars).collect();
-            let head_bytes = head.len();
+            let mut head: String = rest.chars().take(max_chars).collect();
+            let mut tail = &rest[head.len()..];
+            while let Some(c) = tail.chars().next() {
+                if !lanela_ui::widgets::is_thai_combining(c) {
+                    break;
+                }
+                head.push(c);
+                tail = &tail[c.len_utf8()..];
+            }
             chunks.push(head);
-            rest = &rest[head_bytes..];
+            rest = tail;
         }
         chunks.push(rest.to_string());
         for chunk in chunks {
