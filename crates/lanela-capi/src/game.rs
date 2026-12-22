@@ -195,6 +195,18 @@ pub extern "C" fn lanela_game_time(game: *mut c_void) -> f32 {
     as_runner(game).map(|r| r.ctx().time).unwrap_or(0.0)
 }
 
+/// Sets internal render scale + upscaler (FSR/DLSS-style): `mode`
+/// 0 = off, 1 = bilinear, 2 = FSR, 3 = DLSS (falls back to FSR where
+/// unavailable); `scale` in `(0, 1]` (1.0 = native). The game renders
+/// into the smaller target; the runner upscales to the window size and
+/// draws UI at display resolution.
+#[no_mangle]
+pub extern "C" fn lanela_game_set_upscale(game: *mut c_void, mode: c_int, scale: f32) {
+    if let Some(runner) = as_runner(game) {
+        runner.set_upscale(lanela_render::upscale::UpscaleMode::from_c_int(mode), scale);
+    }
+}
+
 /// Schedules a synthesized tone on the game's audio mixer.
 ///
 /// `waveform`: 0 sine, 1 square, 2 triangle, 3 saw, 4 noise.
@@ -293,6 +305,41 @@ mod tests {
         lanela_game_quit(game);
         lanela_game_run(game, 5);
         assert_eq!(UPDATES.load(Ordering::SeqCst), 10, "quit stops the loop");
+
+        lanela_game_destroy(game);
+    }
+
+    static RENDER_W: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    static RENDER_H: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+    extern "C" fn on_render_any(_user: *mut c_void, fb: *mut c_void, _dt: f32) {
+        let fb = unsafe { &*(fb as *mut Framebuffer) };
+        RENDER_W.store(fb.width, Ordering::SeqCst);
+        RENDER_H.store(fb.height, Ordering::SeqCst);
+    }
+
+    #[test]
+    fn c_game_set_upscale_shrinks_render_target() {
+        let cfg = LanelaGameConfig {
+            width: 64,
+            height: 48,
+            title: std::ptr::null(),
+            fixed_dt: 1.0 / 60.0,
+        };
+        let cbs = LanelaGameCallbacks { render: Some(on_render_any), ..Default::default() };
+        let game = lanela_game_create(&cfg, &cbs);
+        assert!(!game.is_null());
+
+        // DLSS mode (3) at 0.5x: falls back to FSR internally, renders at 32x24.
+        lanela_game_set_upscale(game, 3, 0.5);
+        lanela_game_run(game, 2);
+        assert_eq!(RENDER_W.load(Ordering::SeqCst), 32);
+        assert_eq!(RENDER_H.load(Ordering::SeqCst), 24);
+
+        // Back to native.
+        lanela_game_set_upscale(game, 0, 1.0);
+        lanela_game_run(game, 1);
+        assert_eq!(RENDER_W.load(Ordering::SeqCst), 64);
 
         lanela_game_destroy(game);
     }

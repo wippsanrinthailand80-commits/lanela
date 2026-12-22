@@ -53,7 +53,7 @@ The demos write frames to `out/2d/` and `out/3d/`.
 
 ## Games
 
-Six playable games/demos ship in `demos/`:
+Seven playable games/demos ship in `demos/`:
 
 | Game | Package | What it shows |
 |---|---|---|
@@ -63,6 +63,7 @@ Six playable games/demos ship in `demos/`:
 | Snake | `lanela-snake-demo` | Grid snake: arrows/WASD, `P` pause, `Space` restart |
 | Breakout | `lanela-breakout-demo` | Bricks from a `.lnl` level: mouse/arrows, `Space` launch, `P` pause |
 | Visual novel | `lanela-visual-novel-demo` | 2D dialogue scene from a `.dlg` script: `Space`/click advance, `1`-`3` choices, `B` backlog |
+| Ray trace | `lanela-raytrace-demo` | CPU ray-traced chrome/matte spheres + imported OBJ gem, FSR-upscaled 160×100 → 480×300 |
 
 Snake and Breakout are fully playable in a window on desktop:
 
@@ -184,6 +185,26 @@ applications consume the engine without knowing Rust.
   `SceneAssets::add_texture`; scene drawing then samples it honoring the
   sprite's UV sub-rect and flips. Sprites without a texture still draw as
   solid tinted quads.
+
+## Upscaling (FSR / DLSS) and ray tracing
+
+lanela renders on CPU (no GPU backend), so the vendor GPU paths report
+unavailable and requests fall back gracefully — the standard way games
+expose these options:
+
+| Feature | Support here | Notes |
+|---|---|---|
+| FSR (1-style) | ✅ software | Edge-adaptive spatial upsampler (`lanela_render::upscale`), presets 0.5×–0.83× |
+| DLSS | ⚠️ API + fallback | `UpscaleMode::Dlss` resolves to FSR; needs RTX GPU + NGX SDK + GPU backend |
+| FSR 2/3 GPU | ⚠️ capability only | Needs Vulkan/DX12 compute; reports unavailable |
+| Ray tracing (CPU) | ✅ software | Spheres/triangles/ground, shadows, recursive reflections (`lanela_render::raytrace`) |
+| Ray tracing (hardware) | ⚠️ capability only | DXR/Vulkan RT needs a GPU backend |
+
+Set them via `RunnerConfig { render_scale, upscale_mode }` (or
+`runner.set_upscale(..)` / C `lanela_game_set_upscale`), query with
+`lanela_render_features()` (bitmask: 1 SW-RT, 2 FSR1-SW, 4 DLSS, 8 HW-RT,
+16 FSR2-GPU). The raytrace demo renders at 160×100 internally and
+FSR-upscales to 480×300.
 
 ## Platform support
 

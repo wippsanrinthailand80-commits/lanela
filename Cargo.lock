@@ -678,6 +678,18 @@ name = "lanela-math"
 version = "0.1.0"
 
 [[package]]
+name = "lanela-raytrace-demo"
+version = "0.1.0"
+dependencies = [
+ "lanela-3d",
+ "lanela-app",
+ "lanela-core",
+ "lanela-math",
+ "lanela-render",
+ "lanela-ui",
+]
+
+[[package]]
 name = "lanela-render"
 version = "0.1.0"
 dependencies = [

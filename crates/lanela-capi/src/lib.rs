@@ -25,6 +25,16 @@ pub extern "C" fn lanela_version() -> *const c_char {
     VERSION.as_ptr() as *const c_char
 }
 
+/// Rendering feature bitmask for this build: 1 = software ray tracing,
+/// 2 = FSR1-style software upscaling, 4 = DLSS available, 8 = hardware
+/// ray tracing, 16 = FSR2 GPU. lanela's software renderer has no GPU
+/// backend, so 4/8/16 report 0 and DLSS/FSR2 requests fall back to the
+/// software FSR upscaler (see `lanela_fb_upscale` modes).
+#[no_mangle]
+pub extern "C" fn lanela_render_features() -> u32 {
+    lanela_render::upscale::capabilities().feature_bits
+}
+
 /// Creates a framebuffer and returns an opaque pointer.
 #[no_mangle]
 pub extern "C" fn lanela_fb_create(width: u32, height: u32) -> *mut c_void {
@@ -134,10 +144,63 @@ pub extern "C" fn lanela_fb_export_png(fb: *mut c_void, path: *const c_char) -> 
     }
 }
 
+/// Upsamples `src` into `dst` (any size) with `mode`:
+/// 0 = nearest, 1 = bilinear, 2 = FSR-style, 3 = DLSS (falls back to FSR
+/// where DLSS is unavailable). Returns 1 on success, 0 on null/same input.
+#[no_mangle]
+pub extern "C" fn lanela_fb_upscale(src: *mut c_void, dst: *mut c_void, mode: c_int) -> c_int {
+    if src.is_null() || dst.is_null() || src == dst {
+        return 0;
+    }
+    let src_fb = unsafe { &*(src as *mut Framebuffer) };
+    let dst_fb = unsafe { &mut *(dst as *mut Framebuffer) };
+    lanela_render::upscale::upscale_into(
+        src_fb,
+        dst_fb,
+        lanela_render::upscale::UpscaleMode::from_c_int(mode),
+    );
+    1
+}
+
 /// Prints an ASCII preview of the framebuffer to stdout.
 #[no_mangle]
 pub extern "C" fn lanela_fb_ascii(fb: *mut c_void, cols: u32, rows: u32) {
     if let Some(f) = as_fb(fb) {
         print!("{}", lanela_app::export::ascii_preview(f, cols, rows));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn render_features_report_software_paths_only() {
+        let bits = lanela_render_features();
+        assert_ne!(bits & 0b0001, 0, "software ray tracing");
+        assert_ne!(bits & 0b0010, 0, "FSR1 software upscaling");
+        assert_eq!(bits & 0b0100, 0, "no DLSS without GPU backend");
+        assert_eq!(bits & 0b1000, 0, "no hardware ray tracing without GPU backend");
+        assert_eq!(bits & 0b10000, 0, "no FSR2 GPU without GPU backend");
+    }
+
+    #[test]
+    fn fb_upscale_between_framebuffers() {
+        let src = lanela_fb_create(2, 1);
+        let dst = lanela_fb_create(4, 2);
+        assert!(!src.is_null() && !dst.is_null());
+        let s = unsafe { &mut *(src as *mut Framebuffer) };
+        s.set_pixel_raw(0, 0, Color::BLACK);
+        s.set_pixel_raw(1, 0, Color::WHITE);
+        // Mode 3 (DLSS) must succeed via fallback and stretch the image.
+        assert_eq!(lanela_fb_upscale(src, dst, 3), 1);
+        let d = unsafe { &*(dst as *mut Framebuffer) };
+        assert!(d.get_pixel(0, 0).unwrap().r < 0.2);
+        assert!(d.get_pixel(3, 0).unwrap().r > 0.8);
+        // Null / same-buffer are rejected.
+        assert_eq!(lanela_fb_upscale(std::ptr::null_mut(), dst, 2), 0);
+        assert_eq!(lanela_fb_upscale(src, src, 2), 0);
+        lanela_fb_destroy(src);
+        lanela_fb_destroy(dst);
     }
 }

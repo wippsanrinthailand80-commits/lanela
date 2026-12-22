@@ -20,13 +20,14 @@ mkdir -p "$OUT"
 echo "[apple] building macOS (aarch64-apple-darwin)"
 cargo build --release --target aarch64-apple-darwin \
   -p lanela-2d-demo -p lanela-3d-demo -p lanela-scene-demo \
-  -p lanela-snake-demo -p lanela-breakout-demo -p lanela-visual-novel-demo -p lanela-capi
+  -p lanela-snake-demo -p lanela-breakout-demo -p lanela-visual-novel-demo -p lanela-raytrace-demo -p lanela-capi
 cp target/aarch64-apple-darwin/release/lanela-2d-demo "$OUT/" 2>/dev/null || true
 cp target/aarch64-apple-darwin/release/lanela-3d-demo "$OUT/" 2>/dev/null || true
 cp target/aarch64-apple-darwin/release/lanela-scene-demo "$OUT/" 2>/dev/null || true
 cp target/aarch64-apple-darwin/release/lanela-snake-demo "$OUT/" 2>/dev/null || true
 cp target/aarch64-apple-darwin/release/lanela-breakout-demo "$OUT/" 2>/dev/null || true
 cp target/aarch64-apple-darwin/release/lanela-visual-novel-demo "$OUT/" 2>/dev/null || true
+cp target/aarch64-apple-darwin/release/lanela-raytrace-demo "$OUT/" 2>/dev/null || true
 cp target/aarch64-apple-darwin/release/liblanela_capi.dylib "$OUT/" 2>/dev/null || true
 
 echo "[apple] building iOS (aarch64-apple-ios)"

@@ -20,6 +20,15 @@ typedef struct lanela_scene lanela_scene;
 /* ---- Engine ---------------------------------------------------------- */
 const char* lanela_version(void);
 
+/* Rendering features bitmask: 1 software ray tracing, 2 FSR1-style
+ * software upscaling, 4 DLSS available, 8 hardware ray tracing,
+ * 16 FSR2 GPU. The software renderer has no GPU backend, so vendor
+ * GPU features (4/8/16) report 0 and requests fall back gracefully. */
+unsigned int lanela_render_features(void);
+/* Upsample src into dst. mode: 0 nearest, 1 bilinear, 2 FSR, 3 DLSS
+ * (falls back to FSR where DLSS is unavailable). Returns 1 on success. */
+int lanela_fb_upscale(lanela_framebuffer* src, lanela_framebuffer* dst, int mode);
+
 /* ---- Framebuffer lifecycle ------------------------------------------- */
 lanela_framebuffer* lanela_fb_create(unsigned int width, unsigned int height);
 void                lanela_fb_destroy(lanela_framebuffer* fb);
@@ -66,6 +75,9 @@ void         lanela_game_destroy(lanela_game* game);
 
 /* Runs the loop: max_frames frames, or until quit when max_frames == 0. */
 void         lanela_game_run(lanela_game* game, unsigned long long max_frames);
+/* Sets internal render scale + upscaler (mode 0 off, 1 bilinear, 2 FSR,
+ * 3 DLSS-with-fallback; scale in (0,1], 1.0 = native). */
+void         lanela_game_set_upscale(lanela_game* game, int mode, float scale);
 void         lanela_game_quit(lanela_game* game);
 
 /* The runner's framebuffer (valid while the game handle is alive). */
