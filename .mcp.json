@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "lanela": {
+      "command": "cargo",
+      "args": ["run", "--quiet", "-p", "lanela-mcp"],
+      "env": {
+        "LANELA_WORKSPACE": "."
+      }
+    }
+  }
+}

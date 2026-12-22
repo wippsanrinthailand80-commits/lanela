@@ -19,6 +19,7 @@ lanela-audio = { path = "crates/lanela-audio" }
 lanela-dialog = { path = "crates/lanela-dialog" }
 lanela-app = { path = "crates/lanela-app" }
 png = "0.17"
+serde_json = "1.0"
 
 [profile.dev]
 opt-level = 1

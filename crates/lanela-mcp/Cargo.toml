@@ -1,0 +1,18 @@
+[package]
+name = "lanela-mcp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "lanela-mcp"
+path = "src/main.rs"
+
+[dependencies]
+lanela-math = { workspace = true }
+lanela-scene = { workspace = true }
+lanela-render = { workspace = true }
+lanela-2d = { workspace = true }
+lanela-app = { workspace = true }
+serde_json = { workspace = true }

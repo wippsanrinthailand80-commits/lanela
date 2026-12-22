@@ -37,6 +37,7 @@ renders in labels, buttons and dialogue boxes alike.
 | `lanela-audio` | Software synth, WAV encode/decode, sample buffers, mixer with looping voices |
 | `lanela-app` | Runner, headless window + PNG export + ASCII preview |
 | `lanela-capi` | C ABI (`extern "C"`) + `include/lanela.h` for C++ |
+| `lanela-mcp` | MCP server for AI agents (stdio): scene inspect/create/render, build/test, demo runs, engine info |
 
 ## Downloads
 
@@ -290,6 +291,31 @@ cargo run -p lanela-app --features windowed --example windowed
 This needs a display server on desktop (X11/Wayland on Linux, native windows on
 Windows/macOS). On Android the backend compiles against winit's game-activity
 implementation, but running it requires an APK host rather than a plain binary.
+
+## MCP server (AI agents)
+
+`lanela-mcp` exposes the engine to AI agents over the Model Context
+Protocol (stdio, JSON-RPC): inspect/create/render `.lnl` scenes, list
+games, run builds/tests, run demos headless, and query engine/render
+capabilities (FSR/DLSS/ray-tracing availability).
+
+Build it once, then point your client at the binary:
+
+```bash
+cargo build --release -p lanela-mcp
+```
+
+```json
+{"mcpServers": {"lanela": {"command": "/path/to/lanela/target/release/lanela-mcp"}}}
+```
+
+Or use the checked-in `.mcp.json` (Claude Code / compatible clients that
+read project MCP config): it runs `cargo run --quiet -p lanela-mcp` from
+the repository root. Set `LANELA_WORKSPACE` if your agent launches the
+server from another directory. Tools: `lanela_engine_info`,
+`lanela_list_games`, `lanela_scene_info`, `lanela_scene_create`,
+`lanela_scene_render`, `lanela_build`, `lanela_run_tests`,
+`lanela_run_demo`.
 
 ## License & attribution
 
