@@ -178,7 +178,7 @@ fn draw_ascii_char(fb: &mut Framebuffer, x: u32, y: u32, ch: char, color: Color)
         '1' => 0b00100_01100_00100_00100_00100_00100_01110,
         '2' => 0b01111_00001_00010_00100_01000_10000_11111,
         '3' => 0b11111_00001_00111_00001_00001_10001_01110,
-        '4' => 0b10001_10001_10101_11111_00100_00100_00100,
+        '4' => 0b00010_00110_01010_10010_11111_00010_00010,
         '5' => 0b11111_10000_11110_00001_00001_10001_01110,
         '6' => 0b01110_10000_11110_10001_10001_10001_01110,
         '7' => 0b11111_00001_00010_00100_01000_01000_01000,
@@ -272,6 +272,27 @@ mod tests {
         // 'A' top row is 01110 -> column 2 is lit, column 0 is not.
         assert_eq!(fb.get_pixel(2, 0), Some(Color::WHITE));
         assert_eq!(fb.get_pixel(0, 0), Some(Color::TRANSPARENT));
+    }
+
+    #[test]
+    fn four_has_diagonal_and_crossbar() {
+        // '4' must read as a four (diagonal from upper-right down to the
+        // crossbar, right stem continuing below), not as a ¥/H shape:
+        //   ...#.   <- top of the right stem only (no left stroke)
+        //   ..##.
+        //   .#.#.
+        //   #..#.   <- diagonal reaches the left edge above the bar
+        //   #####
+        //   ...#.
+        //   ...#.
+        let mut fb = Framebuffer::new(10, 10);
+        draw_ascii_char(&mut fb, 0, 0, '4', Color::WHITE);
+        assert_eq!(fb.get_pixel(3, 0), Some(Color::WHITE), "stem top");
+        assert_eq!(fb.get_pixel(0, 0), Some(Color::TRANSPARENT), "no upper-left stroke");
+        assert_eq!(fb.get_pixel(0, 3), Some(Color::WHITE), "diagonal foot");
+        assert_eq!(fb.get_pixel(4, 4), Some(Color::WHITE), "crossbar right end");
+        assert_eq!(fb.get_pixel(3, 6), Some(Color::WHITE), "stem continues below bar");
+        assert_eq!(fb.get_pixel(0, 6), Some(Color::TRANSPARENT), "nothing below-left of stem");
     }
 
     #[test]
