@@ -630,6 +630,20 @@ name = "lanela-audio"
 version = "0.1.0"
 
 [[package]]
+name = "lanela-breakout-demo"
+version = "0.1.0"
+dependencies = [
+ "lanela-2d",
+ "lanela-app",
+ "lanela-audio",
+ "lanela-core",
+ "lanela-math",
+ "lanela-render",
+ "lanela-scene",
+ "lanela-ui",
+]
+
+[[package]]
 name = "lanela-capi"
 version = "0.1.0"
 dependencies = [
@@ -685,6 +699,18 @@ dependencies = [
  "lanela-math",
  "lanela-render",
  "lanela-scene",
+ "lanela-ui",
+]
+
+[[package]]
+name = "lanela-snake-demo"
+version = "0.1.0"
+dependencies = [
+ "lanela-app",
+ "lanela-audio",
+ "lanela-core",
+ "lanela-math",
+ "lanela-render",
  "lanela-ui",
 ]
 

@@ -50,6 +50,36 @@ cargo run -p lanela-3d-demo
 
 The demos write frames to `out/2d/` and `out/3d/`.
 
+## Games
+
+Five playable games/demos ship in `demos/`:
+
+| Game | Package | What it shows |
+|---|---|---|
+| 2D demo | `lanela-2d-demo` | Bouncing ball, UI widgets (button/checkbox/slider/text) |
+| 3D demo | `lanela-3d-demo` | Software-z-buffered shaded cubes |
+| Scene demo | `lanela-scene-demo` | A `.lnl` level animated at runtime, with synthesized audio |
+| Snake | `lanela-snake-demo` | Grid snake: arrows/WASD, `P` pause, `Space` restart |
+| Breakout | `lanela-breakout-demo` | Bricks from a `.lnl` level: mouse/arrows, `Space` launch, `P` pause |
+
+Snake and Breakout are fully playable in a window on desktop:
+
+```bash
+LANELA_WINDOWED=1 cargo run -p lanela-snake-demo --features windowed
+LANELA_WINDOWED=1 cargo run -p lanela-breakout-demo --features windowed
+```
+
+Without `--features windowed` (or without `LANELA_WINDOWED=1`) they run
+headless in autopilot and export PNG frames to `out/snake/` / `out/breakout/`,
+which is how they're exercised in CI-less environments.
+
+Build every game for every platform in one go:
+
+```bash
+./scripts/build-games.sh   # Linux .deb + Windows .exe + Android APK/binaries
+                           # (+ macOS/iOS on a Mac; see build-apple.yml for CI)
+```
+
 ## Writing a game
 
 Implement the `Game` trait:

@@ -33,11 +33,15 @@ fi
 
 echo "[windows] building $TARGET"
 cargo build --release --target "$TARGET" \
-  -p lanela-2d-demo -p lanela-3d-demo -p lanela-capi
+  -p lanela-2d-demo -p lanela-3d-demo -p lanela-scene-demo \
+  -p lanela-snake-demo -p lanela-breakout-demo -p lanela-capi
 
 DIR="target/$TARGET/release"
 cp "$DIR/lanela-2d-demo.exe" "$OUT/"
 cp "$DIR/lanela-3d-demo.exe" "$OUT/"
+cp "$DIR/lanela-scene-demo.exe" "$OUT/"
+cp "$DIR/lanela-snake-demo.exe" "$OUT/"
+cp "$DIR/lanela-breakout-demo.exe" "$OUT/"
 cp "$DIR/lanela_capi.dll" "$OUT/"
 cp "$DIR/lanela_capi.lib" "$OUT/" 2>/dev/null || true
 cp include/lanela.h "$OUT/"

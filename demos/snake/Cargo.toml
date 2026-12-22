@@ -1,0 +1,21 @@
+[package]
+name = "lanela-snake-demo"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "lanela-snake-demo"
+path = "src/main.rs"
+
+[dependencies]
+lanela-math = { workspace = true }
+lanela-core = { workspace = true }
+lanela-render = { workspace = true }
+lanela-ui = { workspace = true }
+lanela-audio = { workspace = true }
+lanela-app = { workspace = true }
+
+[features]
+windowed = ["lanela-app/windowed"]

@@ -18,6 +18,17 @@ mkdir -p "$WORK/jniLibs/$ABI" "$WORK/classes" "$WORK/dex" "$OUT"
 echo "[apk] building Rust C ABI ($TRIPLE)"
 cargo build -p lanela-capi --release --target "$TRIPLE"
 
+# 1b. The games themselves, compiled for Android (arm64 PIE binaries,
+#     staged next to the APK; the APK below hosts the engine demo UI).
+echo "[apk] building games ($TRIPLE)"
+cargo build --release --target "$TRIPLE" \
+  -p lanela-2d-demo -p lanela-3d-demo -p lanela-scene-demo \
+  -p lanela-snake-demo -p lanela-breakout-demo
+for game in lanela-2d-demo lanela-3d-demo lanela-scene-demo lanela-snake-demo lanela-breakout-demo; do
+  cp "target/$TRIPLE/release/$game" "$OUT/$game-android"
+  echo "[apk] staged $OUT/$game-android"
+done
+
 # 2. JNI bridge shared library.
 echo "[apk] building JNI bridge"
 clang -target aarch64-linux-android24 -shared -fPIC \

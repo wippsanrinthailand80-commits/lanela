@@ -130,7 +130,12 @@ impl<G: Game> Runner<G> {
 
     /// Runs one frame: process input, fixed-step update, render, then UI.
     pub fn run_frame(&mut self, dt: f32) {
-        self.input.begin_frame();
+        // Snapshot the input accumulated since the last frame — including
+        // edge-triggered presses the windowed backend queued between
+        // frames — into the context games read. Edges are consumed at the
+        // END of the frame (below), not cleared here, or presses arriving
+        // between frames would be lost before `update` ever sees them.
+        self.ctx.input.clone_from(&self.input);
         self.time.tick(dt);
         self.ui.begin_frame();
 
@@ -156,6 +161,11 @@ impl<G: Game> Runner<G> {
 
         // Advance the audio playhead in step with real time.
         self.ctx.audio.tick(dt);
+
+        // Consume this frame's edge-triggered input (presses/releases,
+        // pointer delta, scroll) so the next frame starts clean. Held
+        // keys/buttons and pointer position carry over.
+        self.input.begin_frame();
 
         // Present (headless: nothing to do; windowed backend flips buffers).
     }
@@ -204,5 +214,48 @@ mod tests {
         }
         // The game re-plays whenever it goes idle, so at most one voice.
         assert!(runner.ctx().audio.active_voices() <= 1);
+    }
+
+    struct InputGame {
+        down_frames: u32,
+        held_frames: u32,
+    }
+
+    impl Game for InputGame {
+        fn update(&mut self, ctx: &mut AppContext, _dt: f32) {
+            if ctx.input.key_down(lanela_core::input::Key::A) {
+                self.down_frames += 1;
+            }
+            if ctx.input.key(lanela_core::input::Key::A) {
+                self.held_frames += 1;
+            }
+        }
+    }
+
+    #[test]
+    fn queued_key_edges_reach_game_update_once() {
+        use lanela_core::input::{Key, KeyEvent, KeyKind};
+        let mut runner =
+            Runner::new(InputGame { down_frames: 0, held_frames: 0 }, RunnerConfig::default());
+        // A press queued between frames (as the windowed backend does) must
+        // be visible to the next update, exactly once, while the held state
+        // persists until release.
+        runner.input_mut().key_event(KeyEvent {
+            kind: KeyKind::Down,
+            key: Key::A,
+            character: Some('a'),
+        });
+        runner.run_frame(1.0 / 60.0);
+        runner.run_frame(1.0 / 60.0);
+        assert_eq!(runner.game().down_frames, 1);
+        assert_eq!(runner.game().held_frames, 2);
+
+        runner.input_mut().key_event(KeyEvent {
+            kind: KeyKind::Up,
+            key: Key::A,
+            character: None,
+        });
+        runner.run_frame(1.0 / 60.0);
+        assert_eq!(runner.game().held_frames, 2);
     }
 }

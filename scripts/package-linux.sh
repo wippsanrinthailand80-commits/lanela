@@ -9,7 +9,8 @@ OUT="dist/linux"
 PKG="$OUT/lanela_${VERSION}_${ARCH}"
 
 echo "[linux] building release binaries"
-cargo build --release -p lanela-2d-demo -p lanela-3d-demo -p lanela-capi
+cargo build --release -p lanela-2d-demo -p lanela-3d-demo -p lanela-scene-demo \
+  -p lanela-snake-demo -p lanela-breakout-demo -p lanela-capi
 
 rm -rf "$PKG"
 mkdir -p "$PKG/DEBIAN" \
@@ -22,9 +23,14 @@ mkdir -p "$PKG/DEBIAN" \
 
 cp target/release/lanela-2d-demo "$PKG/usr/bin/lanela-2d-demo"
 cp target/release/lanela-3d-demo "$PKG/usr/bin/lanela-3d-demo"
+cp target/release/lanela-scene-demo "$PKG/usr/bin/lanela-scene-demo"
+cp target/release/lanela-snake-demo "$PKG/usr/bin/lanela-snake-demo"
+cp target/release/lanela-breakout-demo "$PKG/usr/bin/lanela-breakout-demo"
 cp target/release/liblanela_capi.so "$PKG/usr/lib/lanela/"
 cp include/lanela.h "$PKG/usr/include/"
 cp demos/demo-2d/assets/demo.lnl "$PKG/usr/share/lanela/assets/"
+cp demos/demo-scene/assets/level.lnl "$PKG/usr/share/lanela/assets/scene-level.lnl"
+cp demos/breakout/assets/level.lnl "$PKG/usr/share/lanela/assets/breakout-level.lnl"
 cp README.md "$PKG/usr/share/doc/lanela/README.md"
 
 cat > "$PKG/DEBIAN/control" <<EOF
@@ -61,7 +67,39 @@ Terminal=true
 Categories=Game;
 EOF
 
-chmod 755 "$PKG/usr/bin/lanela-2d-demo" "$PKG/usr/bin/lanela-3d-demo"
+cat > "$PKG/usr/share/applications/lanela-scene-demo.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=lanela Scene Demo
+Comment=A playable level loaded from a .lnl scene file
+Exec=lanela-scene-demo
+Terminal=true
+Categories=Game;
+EOF
+
+cat > "$PKG/usr/share/applications/lanela-snake-demo.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=lanela Snake
+Comment=The classic snake game (arrows/WASD, P pauses, Space restarts)
+Exec=lanela-snake-demo
+Terminal=true
+Categories=Game;
+EOF
+
+cat > "$PKG/usr/share/applications/lanela-breakout-demo.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=lanela Breakout
+Comment=Break bricks from a .lnl level (mouse/arrows, Space launches)
+Exec=lanela-breakout-demo
+Terminal=true
+Categories=Game;
+EOF
+
+chmod 755 "$PKG/usr/bin/lanela-2d-demo" "$PKG/usr/bin/lanela-3d-demo" \
+         "$PKG/usr/bin/lanela-scene-demo" "$PKG/usr/bin/lanela-snake-demo" \
+         "$PKG/usr/bin/lanela-breakout-demo"
 dpkg-deb --build "$PKG" "$OUT/lanela_${VERSION}_${ARCH}.deb"
 
 echo "[linux] wrote $OUT/lanela_${VERSION}_${ARCH}.deb"
